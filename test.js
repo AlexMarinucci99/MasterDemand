@@ -275,3 +275,113 @@ test('a short run after setup fits exactly but cannot exceed material or time',(
     assert.equal(Ops.batches(rows,cfg).jobs[0].qty,expected);
   }
 });
+const Shifts=require('./shifts');
+const {mergePlans}=require('./merge');
+const part=(id,line,qty=40)=>({...base,articolo:id,famiglia:id,macchina:line,lotto:5,ordini:qty,finale:qty});
+const oneDay=rows=>{
+  const rules=Shifts.defaults(rows);
+  for(const s of rules.shifts){s.days='2026-01-05';s.end='09:00'}
+  return rules;
+};
+test('crew and shared tool constraints never book two lines at once',()=>{
+  const rows=[part('A','M'),part('B','N')],rules=oneDay(rows);
+  const plan=()=>Shifts.plan(rows,{service:1},rules);
+  assert.equal(plan().produced,80);
+  rules.shifts[1].crew=rules.shifts[0].crew;
+  const r=plan();
+  assert.equal(r.produced,60);assert.equal(r.missing,20);assert.equal(r.delayed,20);
+  assert.equal(r.tasks[1].start,r.tasks[0].end);
+  rules.shifts[1].crew='Other';
+  rules.tools=rows.map(x=>({item:x.articolo,tool:'Press'}));
+  assert.equal(plan().produced,60);
+  rules.stops.push({type:'tool',name:'Press',date:'2026-01-05',start:'08:15',end:'08:25'});
+  assert.equal(plan().produced,50);
+});
+test('directional changeover is added to setup and can leave an uncovered order',()=>{
+  const rows=[part('A','M',20),{...part('B','M',30),setup:5}],rules=oneDay(rows);
+  rules.changes=[{from:'A',to:'B',minutes:12}];
+  const r=Shifts.plan(rows,{service:1},rules);
+  assert.equal(r.tasks[1].setup,5);assert.equal(r.tasks[1].change,12);
+  assert.equal(r.produced,40);assert.equal(r.missing,10);
+  rules.changes[0]={from:'B',to:'A',minutes:12};
+  assert.equal(Shifts.plan(rows,{},rules).produced,50);
+});
+test('closure, absence and maintenance split work on whole lots, preserving setup',()=>{
+  const rows=[{...part('A','M',100),setup:5}],rules=oneDay(rows);
+  rules.stops=[{type:'crew',name:'OP-01',date:'2026-01-05',start:'08:15',end:'08:24'},
+    {type:'line',name:'M',date:'2026-01-05',start:'08:40',end:'08:50'}];
+  const r=Shifts.plan(rows,{},rules);
+  assert.deepEqual(r.tasks.map(t=>[t.start,t.end,t.setup]),[['08:00','08:15',5],['08:24','08:39',0],['08:50','09:00',0]]);
+  assert.equal(r.produced,35);
+  rules.stops.push({type:'all',name:'*',date:'2026-01-05',start:'00:00',end:'24:00'});
+  assert.equal(Shifts.plan(rows,{},rules).tasks.length,0);
+});
+test('line limits, material, alternative routing, weekend and leap day',()=>{
+  const rows=[{...part('A','M',60),alt_macchina:'N',alt_velocita:1,alt_oee:1,materiale:45,mese:'2028-02'}],rules=oneDay(rows);
+  rules.shifts.forEach(r=>r.days='2028-02-29');
+  const r=Shifts.plan(rows,{overrides:{'2028-02 · M':0,'2028-02 · N':.5}},rules);
+  assert.equal(r.tasks[0].date,'2028-02-29');assert.equal(r.tasks[0].name,'N');assert.equal(r.produced,30);
+  assert.equal(Shifts.plan(rows,{},rules).produced,45);
+  rules.shifts.forEach(r=>r.days='7');
+  assert.equal(Shifts.plan(rows,{},rules).tasks[0].date,'2028-02-06');
+});
+test('invalid intervals, overlapping shifts and inconsistent rules are rejected',()=>{
+  const rows=[part('A','M')],rules=oneDay(rows);
+  rules.shifts.push({...rules.shifts[0],days:'1'});
+  assert.throws(()=>Shifts.plan(rows,{},rules),/Overlap/);
+  rules.shifts.pop();rules.shifts[0].start='12:99';
+  assert.throws(()=>Shifts.plan(rows,{},rules));
+  rules.shifts[0].start='10:00';assert.throws(()=>Shifts.plan(rows,{},rules));
+  rules.shifts[0].start='08:00';rules.shifts[0].days='2026-02-29';
+  assert.throws(()=>Shifts.plan(rows,{},rules));
+});
+function sampleState(){
+  return {format:'MasterDemand/session-1',data:demo().slice(0,2),cfg:{hours:40,overrides:{}},
+    scenarios:[],thresholds:{wape:.2,bias:.1},calendars:{}};
+}
+test('three-way merge preserves independent edits, including overrides and calendars',()=>{
+  const a=sampleState(),b=structuredClone(a),c=structuredClone(a);
+  b.cfg.overrides.M=9;c.cfg.overrides.N=4;
+  b.data[0].gp=7;c.data[1].finale=57;
+  b.scenarios.push({name:'one'});c.scenarios.push({name:'two'});
+  b.calendars['2026-01']=oneDay(b.data);c.thresholds.wape=.3;
+  const {result,conflicts}=mergePlans(a,b,c);
+  assert.equal(conflicts.length,0);assert.deepEqual(result.cfg.overrides,{M:9,N:4});
+  assert.equal(result.scenarios.length,2);assert.equal(result.data[0].gp,7);assert.equal(result.data[1].finale,57);
+  assert.equal(result.thresholds.wape,.3);assert.deepEqual(result.calendars,b.calendars);
+});
+test('merge detects delete vs edit, divergent hours and identical concurrent edits',()=>{
+  const a=sampleState(),b=structuredClone(a),c=structuredClone(a);
+  b.data.pop();c.data[1].gp=5;b.cfg.hours=10;c.cfg.hours=20;
+  c.thresholds.bias=b.thresholds.bias=.25;
+  const {conflicts}=mergePlans(a,b,c);
+  assert.equal(conflicts.length,2);
+  const remote=mergePlans(a,b,c,Object.fromEntries(conflicts.map(x=>[x.label,'remote'])));
+  assert.equal(remote.conflicts.length,0);assert.deepEqual(remote.result.data,c.data);
+  assert.equal(remote.result.cfg.hours,20);
+});
+test('seeded schedules respect exclusive resources, remaining lots, caps and intervals',()=>{
+  let seed=125;
+  const roll=n=>(seed=seed*16807%2147483647)%n;
+  const mins=x=>+x.slice(0,2)*60+Number(x.slice(3));
+  for(let trial=0;trial<100;trial++){
+    const rows=Array.from({length:8},(_,i)=>({...part(String(i),'L'+(i%4),20+roll(100)),
+      setup:roll(10),velocita:1+roll(3),oee:.5,lotto:1+roll(8)}));
+    const rules=oneDay(rows);
+    rules.shifts.forEach(s=>s.crew='OP'+roll(3));
+    rules.tools=rows.map(r=>({item:r.articolo,tool:'T'+roll(4)}));
+    rules.stops.push({type:'all',name:'*',date:'2026-01-05',start:'08:26',end:'08:34'});
+    const r=Shifts.plan(rows,{hours:1,service:.7},rules),until=new Map();
+    for(const t of r.tasks){
+      const start=mins(t.start),end=mins(t.end);
+      assert.ok(start>=480&&end<=540&&end-start===t.minutes);
+      assert.ok(end<=506||start>=514);
+      for(const key of [t.name,t.crew,t.tool]){
+        assert.ok(start>=(until.get(key)||0));until.set(key,end);
+      }
+      assert.equal(t.qty,t.lots*rows[+t.id].lotto);
+    }
+    for(const j of r.jobs)assert.ok(j.qty<=j.planned&&j.planned<=j.cap);
+    assert.ok(r.usage.every(x=>x.used<=x.capacity&&x.capacity<=52));
+  }
+});

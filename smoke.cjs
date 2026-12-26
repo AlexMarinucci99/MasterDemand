@@ -25,7 +25,7 @@ function setup(){
 }
 test('navigation, demo and help',()=>{
   const run=setup();
-  for(let page=0;page<(demand?8:5);page++){
+  for(let page=0;page<(demand?9:5);page++){
     const html=run('page='+page+';render();$("root").innerHTML');
     assert.match(html,/<h1>/);assert.doesNotMatch(html,/NaN|undefined|Infinity/);
   }
@@ -142,4 +142,31 @@ test('failed import preserves session and allows retry',async()=>{
   await run('$("files").onchange({target:{files:[{name:"bad.json",text:async()=>"{bad"}]}})');
   assert.equal(run('JSON.stringify(snapshot())'),before);
   assert.equal(run('$("pick").disabled'),false);
+});
+test('shifts survive snapshot, provide a plain ERP proposal without operators and export CSV',()=>{
+  const run=setup();
+  const view=run("page=8;render();$('root').innerHTML");
+  assert.match(view,/Programma di produzione/);
+  assert.equal(run("JSON.parse(modelContext()).simulation.produced===shiftResult.produced"),true);
+  const proposal=JSON.parse(run("let output;save=(n,s)=>{output=s};$('erpOut').onclick();$('proposal').onclick();output"));
+  assert.equal(proposal.format,'MasterDemand/proposal-1');
+  assert.ok(proposal.rows.length>0);assert.doesNotMatch(JSON.stringify(proposal),/OP-|crew/);
+  assert.match(run('report(data);output'),/OP-01/);
+  run("calendars[mixMonth]=monthRules(mixMonth);calendars[mixMonth].shifts[0].crew='team';const copy=JSON.parse(JSON.stringify(snapshot()));calendars={};restoreState(copy)");
+  assert.equal(run('calendars[mixMonth].shifts[0].crew'),'team');
+  assert.throws(()=>run('copy.calendars[mixMonth].shifts[0].end="31:00";restoreState(copy)'));
+  assert.equal(run('calendars[mixMonth].shifts[0].end'),'16:00');
+  assert.equal(run('delete copy.calendars;restoreState(copy);Object.keys(calendars).length'),0);
+});
+test('restoring local state detaches any old sync base',()=>{
+  const run=setup();
+  assert.equal(run("rememberSync('Team',3,snapshot());restoreState(snapshot());syncBase"),null);
+  assert.equal(run('revisions.size'),0);
+});
+test('English shift controls and localized warning, no rewriting of item identifiers',()=>{
+  const run=setup();
+  const view=run('en=true;page=8;data[0].articolo="Costo";render();$("root").innerHTML');
+  assert.match(view,/Edit calendar/);assert.match(view,/Daily workload/);
+  assert.match(view,/Costo/);
+  assert.equal(run("message('Riga 3 • articolo già presente nel mese')"),'Row 3 • duplicate item for month');
 });

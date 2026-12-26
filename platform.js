@@ -91,7 +91,7 @@ function servicePane(kind){
     <label>${L('Spazio condiviso','Room')}<input id="room" value="team" maxlength="64"></label>
     <label>${L('Frase condivisa · minimo 12 caratteri','Shared passphrase · 12 characters minimum')}<input type="password" autocomplete="off" id="syncKey"></label>
     <label class="actions"><input id="keepRevision" type="checkbox">${L('Archivia anche questa versione nello storico condiviso (ultime 5)','Keep this version in shared history (last 5 saved)')}</label>
-    <div class="actions"><button id="pull">${L('Scarica ultima','Pull latest')}</button><button id="push" class="primary">${L('Invia versione','Push version')}</button></div>
+    <div class="actions"><button id="identity">${L("Verifica ruolo","Check role")}</button><button id="pull">${L('Scarica ultima','Pull latest')}</button><button id="push" class="primary">${L('Invia versione','Push version')}</button></div>
     <details><summary>${L('Storico condiviso','Shared history')}</summary>
       <p>${L('Il ripristino cambia solo la sessione locale. Per pubblicare un aggiornamento, scarica prima la versione corrente e conserva una copia delle modifiche.','Restoring affects only the local session. To publish an update, pull the current version first and keep a copy of your edits.')}</p>
       <button id="history">${L('Cerca versioni','Find versions')}</button>
@@ -101,12 +101,14 @@ function servicePane(kind){
   const output=$('response');
   const api=async(endpoint,payload)=>{
     const r=await fetch('./api/'+endpoint,{method:'POST',headers:{Authorization:'Bearer '+$('auth').value.trim(),'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error'});
-    const result=await r.json();if(!r.ok)throw Error(result.error||r.status);return result;
+    const result=await r.json();
+    if(!r.ok)throw Object.assign(Error(result.error||r.status),{status:r.status});
+    return result;
   };
   const action=fn=>async()=>{
     output.textContent='…';
-    const buttons=[...$('box').querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
-    try{output.textContent=await fn()}catch(err){output.textContent=err.message}
+    const buttons=[...$('box').querySelectorAll('button,input,select')].filter(b=>!b.disabled);buttons.forEach(b=>b.disabled=true);
+    try{output.textContent=await fn()}catch(err){output.textContent=message(err.message)}
     finally{
       buttons.forEach(b=>b.disabled=false);
       if(output.isConnected&&kind&&!count)$('submit').disabled=!$('modelName').value;
@@ -132,19 +134,44 @@ function servicePane(kind){
     return;
   }
   const roomName=()=>$('room').value.trim();
-  const restore=async(r,p)=>{
+  const current=room=>output.isConnected&&$('box').open&&room===roomName();
+  $('identity').onclick=action(async()=>{
+    const r=await api('access',{room:roomName()});
+    const names=L({reader:'Lettore',editor:'Pianificatore',owner:'Amministratore'},{reader:'Reader',editor:'Planner',owner:'Owner'});
+    return r.user+' · '+names[r.role];
+  });
+  const restore=async(r,p,room)=>{
     if(!r.packet)return L('Spazio vuoto','Empty room');
     const data=await Vault.unseal(r.packet,p);
-    if(!output.isConnected||!$('box').open||!restoreState(data,'sync '+r.rev))return false;
+    if(!current(room)||!restoreState(data,'sync '+r.rev))return false;
+    rememberSync(room,r.rev,data);
     $('box').close();render();tell('OK · v'+r.rev);return true;
   };
   $('room').oninput=()=>{$('historyList').replaceChildren();output.textContent=''};
   $('push').onclick=action(async()=>{
     const room=roomName(),base=revisions.get(room)||0,keep=$('keepRevision').checked;
     if(base&&!confirm(L('Aggiornare lo spazio condiviso dalla versione ','Update shared room from version ')+base+'?'))return '—';
-    const packet=await Vault.seal(snapshot(),$('syncKey').value);
-    if(!output.isConnected||room!==roomName())return '—';
-    const r=await api('push',{room,base,packet,keep});revisions.set(room,r.rev);
+    const phrase=$('syncKey').value,state=JSON.parse(JSON.stringify(snapshot()));
+    async function combine(latest){
+      if(!base||!latest.packet)throw Error(L('Spazio esistente. Salva un backup e scarica prima la versione corrente.','Existing room. Save a backup and pull the current version first.'));
+      const remote=await Vault.unseal(latest.packet,phrase);
+      if(current(room))reconcileSync(room,latest.rev,remote);
+      return '—';
+    }
+    const latest=await api('pull',{room});
+    if(!current(room))return '—';
+    if(latest.rev!==base)return combine(latest);
+    if(base)await Vault.unseal(latest.packet,phrase);
+    const packet=await Vault.seal(state,phrase);
+    if(!current(room))return '—';
+    let r;
+    try{r=await api('push',{room,base,packet,keep})}
+    catch(e){
+      if(e.status!==409||!current(room))throw e;
+      return combine(await api('pull',{room}));
+    }
+    if(!current(room))return '—';
+    rememberSync(room,r.rev,state);
     if(output.isConnected){$('keepRevision').checked=false;$('historyList').replaceChildren()}
     return 'OK · v'+r.rev;
   });
@@ -152,8 +179,7 @@ function servicePane(kind){
     const room=roomName(),p=$('syncKey').value;
     const r=await api('pull',{room});
     if(!output.isConnected||room!==roomName())return '—';
-    const result=await restore(r,p);
-    if(result===true)revisions.set(room,r.rev);
+    const result=await restore(r,p,room);
     return result===true?'OK':result||'—';
   });
   $('history').onclick=action(async()=>{
@@ -167,7 +193,7 @@ function servicePane(kind){
         if(room!==roomName())return '—';
         const p=$('syncKey').value,r=await api('pull',{room,version:entry.rev});
         if(!output.isConnected||room!==roomName())return '—';
-        const ok=await restore(r,p);
+        const ok=await restore(r,p,room);
         // Reading an old snapshot must never silently grant a lease on a newer one.
         return ok===true?'OK':ok||'—';
       });

@@ -50,7 +50,7 @@ function optimizePane(rows){
       <details><summary>${L('Ipotesi di calcolo','Assumptions')}</summary>
       <p>${L('Prima si riducono le unità mancanti sui minimi, poi si massimizza il GP. Il materiale è condiviso tra le due linee dello stesso articolo. Il filtro macchina seleziona la linea primaria.','Minimize unmet units first, then maximize GP. Material is shared across both routes for each item. Machine filters use the primary line.')}</p>
       <p>${L('In modalità lotti il multiplo predefinito è 1. Ogni articolo paga un setup su ogni linea usata. Sui casi più grandi si confrontano sette piani senza garanzia di ottimalità. Sono esclusi turni, calendari e cambi dipendenti dalla sequenza.','Default lot size is 1. Each item incurs one setup on each line used. Larger instances compare seven candidates without guaranteeing optimality. Shifts, calendars and sequence-dependent changeovers are excluded.')}</p></details></section>`;
-  }catch(e){mixResult=null;return prefix+'<p class="note">'+esc(e.message)+'</p></section>'}
+  }catch(e){mixResult=null;return prefix+'<p class="note">'+esc(message(e.message))+'</p></section>'}
 }
 function mixExport(){
   const columns=['mese','metodo','articolo','macchina','qta','minuti','gp','lotto','n_lotti','setup_min','inizio_min','fine_min','minimo_articolo','deficit_articolo'];
@@ -63,11 +63,11 @@ function mixExport(){
   })];
 }
 function snapshot(){
-  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters,lotMode,mixMonth};
+  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters,lotMode,mixMonth,calendars};
 }
 function restoreState(state){
   if(state?.format!=='MasterDemand/session-1')throw Error('Formato non valido');
-  const next=Operations.records(state.data);
+  const next=Operations.records(state.data),calendar=checkedCalendars(state.calendars);
   function clean(x){
     const between=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
     if(!['baseline','storico','finale'].includes(x.plan)||!['consumi','ordini'].includes(x.reference)||
@@ -80,7 +80,7 @@ function restoreState(state){
   if(!Object.keys(thresholds).every(k=>Number.isFinite(state.thresholds[k])&&state.thresholds[k]>=0&&state.thresholds[k]<=(k==='oee'?1:5)))throw Error('Soglie non valide');
   const currentFilters=Object.fromEntries(Object.keys(filters).map(k=>[k,String(state.filters[k]??'')]));
   if(!confirm(L('Sostituire il piano in memoria?','Replace current plan?')))return false;
-  data=next;source=String(state.source);scenarios=saved;
+  forgetSync();calendars=calendar;data=next;source=String(state.source);scenarios=saved;
   ({plan,reference,factor,hours,overrides}=cfg);service=Math.round(cfg.service*100);efficiency=Math.round(cfg.efficiency*100);
   horizon=[1,3,6,12].includes(state.horizon)?state.horizon:3;
   for(const k of Object.keys(thresholds))thresholds[k]=state.thresholds[k];
@@ -100,7 +100,7 @@ async function archive(){
   const act=fn=>async()=>{
     if(busy||!active())return;
     busy=true;status.textContent='…';
-    try{await fn($('secret').value);status.textContent='OK'}catch(e){status.textContent=e.message}
+    try{await fn($('secret').value);status.textContent='OK'}catch(e){status.textContent=message(e.message)}
     finally{busy=false}
   };
   $('keep').onclick=act(async p=>{await Vault.run('save',new Date().toISOString(),await Vault.seal(snapshot(),p));if(!active())return;await archive();$('status').textContent=L('Piano salvato','Plan saved')});
@@ -111,9 +111,15 @@ async function archive(){
   $('packet').onchange=act(async p=>{const f=$('packet').files[0];$('packet').value='';if(!f||f.size>129000000)throw Error('File non valido');await open(JSON.parse(await f.text()),p)});
 }
 function modelContext(){
-  const rows=visibleRows().filter(r=>page!==7||r.mese===mixMonth);
+  const rows=visibleRows().filter(r=>page<7||r.mese===mixMonth);
   const context={rows:rows.length,plan,reference,factor,kpi:metrics(rows,plan,reference,factor)};
-  if(page===7){
+  if(page===8){
+    context.month=mixMonth;
+    if(rows.length&&shiftResult){
+      const {minutes,missing,margin,delayed,produced}=shiftResult;
+      context.simulation={method:'shifts',minutes,missing,margin,delayed,produced};
+    }else context.simulation=null;
+  }else if(page===7){
     context.month=mixMonth;
     context.simulation=rows.length&&mixResult?{
       method:lotMode?(mixResult.optimal?'exhaustive':'heuristic'):'continuous',

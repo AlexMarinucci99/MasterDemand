@@ -187,3 +187,14 @@ button svg{vertical-align:middle}
 }
 
 dialog details{margin-top:16px}dialog details p{margin-bottom:12px}dialog label.actions input[type=checkbox]{width:auto}
+.rule{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border-bottom:1px solid var(--line);padding:10px 0}
+.rule label{flex:1 1 90px;margin:0}
+.rule input,.rule select{padding-inline:7px}
+#rules details{margin-top:16px}
+#invalid:not(:empty){border-left:3px solid var(--accent);padding:8px}
+@media(max-width:540px){.rule label{flex-basis:40%}.rule button{flex-grow:0}}
+.dayScale{margin-left:27%;display:flex;justify-content:space-between;font-size:12px}
+.dayLine{display:grid;grid-template-columns:25% minmax(0,1fr);gap:2%;align-items:center;margin-top:8px;font-size:13px}
+.dayTrack{position:relative;background:var(--line);height:18px;border-radius:4px;overflow:hidden}
+.dayTrack span{position:absolute;height:100%;background:var(--accent);border-right:1px solid var(--paper)}
+.dayTrack span:nth-child(even){background:var(--ink)}

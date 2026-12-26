@@ -1,17 +1,26 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.4.1**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.5.0**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.4.1
+## Versione 0.5.0
 
-La gestione dei lotti decimali e delle scorte distingue gli arrotondamenti dai fabbisogni reali. La demo di magazzino riporta il saldo tra mesi consecutivi. Il ripristino dei piani conserva anche le quantità molto piccole. Il riepilogo per il modello locale segue il mese e il metodo selezionati in Mix linee e rispetta i filtri di Storico.
+### Turni di produzione
 
-Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Alcuni testi tecnici, esportazioni, guide e avvisi rimangono in italiano.
+1. Apri **Turni** e scegli un mese. Per ogni linea il calendario di esempio è lunedì–venerdì 08–16, senza festivi, con una squadra dedicata. Le 40 ore iniziali sono un tetto **mensile** per linea. Cambiale in **Capacità** per simulare la disponibilità reale.
+2. In **Modifica calendario**, usa i numeri da 1 (lunedì) a 7 (domenica) oppure una data nel mese. Spezza i turni notturni alle 24:00 e ricrea la parte successiva dalle 00:00 nel giorno corretto. Evita sovrapposizioni sulla stessa linea. Il calendario usa minuti di orologio locale, senza correzioni per l’ora legale. Puoi copiare le regole compatibili di un altro mese. Le eccezioni datate restano escluse dalla copia.
+3. Ripeti lo stesso codice operatore o squadra sulle linee che condividono il personale. Ogni codice indica una singola risorsa indivisibile, con corrispondenza esatta. Usa codici anonimi. Imposta chiusure, manutenzione, assenze o indisponibilità indicando l’intervallo. Collega facoltativamente un’attrezzatura esclusiva a ciascun articolo. Per passare da una famiglia a un’altra imposta i minuti aggiuntivi per ciascuna direzione.
+4. Applica e verifica il grafico per giorno e la tabella cronologica del mese. **Minimo scoperto** misura la quota degli ordini ancora scoperta. **Fuori turno** misura lo scarto tra mix ricalcolato e produzione inserita in calendario. I due valori possono sovrapporsi. Il CSV in chiaro include anche i codici delle squadre. Salva il piano cifrato per conservare i calendari.
+5. Il mix a lotti viene ricalcolato sulle ore aperte, limitate dal tetto mensile. Il programma assegna per primi gli articoli con minimo positivo, poi considera il GP unitario decrescente. Riserva setup, cambio e produzione per minuti interi arrotondati in eccesso. Si interrompe solo tra lotti. La ripresa dello stesso articolo sulla stessa linea dopo una pausa conserva l’attrezzaggio. Le linee partono senza famiglia precedente ogni mese. Il piano è euristico e non riassegna automaticamente le quantità escluse. Mancano precedenze tra fasi, qualifiche individuali e vincoli di riposo. Non usare per certificare i turni del personale.
+6. Simulazione fino a 100 articoli visibili nello stesso mese. I filtri assegnano l’intera capacità alle sole righe visibili. L’editor considera tutto il mese, fino a 500 articoli e linee, 500 righe per tipo e 120 calendari per piano. Un salvataggio precedente senza calendari usa l’esempio.
+
+**Quick start in English.** Choose EN, then Shifts → Edit calendar. Use weekdays 1–7 or a date, set crew and shared tool IDs, downtime and directional changeovers. Adjust the monthly cap under Capacity. Check the daily chart and unmet quantities. Save an encrypted plan to keep rules. CSV includes crew IDs. Prepare for ERP exports positive scheduled quantities only. The optional Python writer below requires a trusted configuration, review and manual approval. Shared roles and merge are available through the desktop service only.
+
+Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Le chiavi dei file di scambio rimangono stabili. Alcuni messaggi tecnici e gli strumenti da terminale usano l’inglese.
 
 ### Salvataggio, diagnosi e magazzino
 
@@ -27,7 +36,7 @@ Apri **Mix linee**, scegli il mese e confronta i due metodi. Entrambi applicano 
 
 1. **Lotti e setup** è il metodo predefinito. Ogni linea usata per un articolo paga un attrezzaggio. Le quantità rispettano il multiplo `lotto`, con valore 1 se assente o zero. I lotti non possono superare il limite di materiale o il maggiore fra piano e minimo ordini. Il programma cerca tutte le combinazioni se le rotte sono al massimo 20 e il prodotto dei conteggi possibili è al massimo 60.000. Altrimenti confronta sette piani euristici. Il metodo usato è indicato nel risultato.
 2. **Continuo** usa il simplesso e ammette frazioni senza costi di tempo per setup. È un riferimento ottimistico per le quantità coperte. Se i due piani coprono quantità diverse, non interpretare lo scarto di GP come un costo.
-3. **Sequenza per linea** usa minuti relativi a partire da zero, attrezzaggio incluso, con linee indipendenti e precedenza agli articoli con minimo positivo. Il CSV riporta anche le alternative inutilizzate. Minimo e deficit sono scritti una sola volta per articolo. Il piano non include turni, calendari, operatori condivisi, precedenze tecnologiche o setup dipendenti dalla sequenza.
+3. **Sequenza per linea** usa minuti relativi a partire da zero, attrezzaggio incluso, con linee indipendenti e precedenza agli articoli con minimo positivo. Il CSV riporta anche le alternative inutilizzate. Minimo e deficit sono scritti una sola volta per articolo. Per applicare il calendario e le risorse condivise vai in **Turni**.
 - **Previsioni** riserva anche l’ultimo mese disponibile per un confronto indipendente della regola di selezione contro l'ultimo consumo conosciuto. Richiede sei mesi consecutivi precedenti. Il modello per le previsioni future considera poi anche il mese riservato. Un singolo mese di prova non dimostra superiorità.
 
 ### SAP e altri ERP
@@ -39,7 +48,25 @@ python3 erp.py --file /percorso/export.json --mapping /percorso/campi.json --out
 python3 erp.py --url "https://esempio.invalid/odata/MonthlyPlan" --bearer --mapping /percorso/campi.json --out /percorso/nuovo.json
 ```
 
-Sostituisci l’indirizzo dimostrativo solo con un endpoint HTTPS autorizzato. Il token si inserisce al prompt. Un'unica lettura GET, senza scritture verso SAP. Apri il JSON risultante con **Importa** per validarlo. Verifica quantità, duplicati, resi, storni, inclusione degli ordini nel piano, origine del GP e disponibilità del piano al momento dell’acquisto insieme ai referenti prima di usare i risultati.
+Sostituisci l’indirizzo dimostrativo solo con un endpoint HTTPS autorizzato. Il token si inserisce al prompt. Il comando `erp.py` esegue un'unica lettura GET. Apri il JSON risultante con **Importa** per validarlo. Verifica quantità, duplicati, resi, storni, inclusione degli ordini nel piano, origine del GP e disponibilità del piano al momento dell’acquisto insieme ai referenti prima di usare i risultati.
+
+### Aggiornamento OData facoltativo
+
+**Turni → Prepara per ERP** genera una proposta JSON in chiaro. Contiene quantità positive, mese e articolo. Le linee alternative sono sommate. Nessun aggiornamento dal sito. Gli articoli esclusi o a zero **mantengono il valore remoto**. Una proposta filtrata è parziale. Controlla unità di misura, stabilimento, chiavi, periodo e quantità con il responsabile prima di applicare modifiche.
+
+L’adattatore `erp_write.py` supporta entità esistenti con chiavi testuali, mese AAAA-MM, campo quantità modificabile, HTTPS, Bearer, ETag e token CSRF. È da configurare per il servizio effettivo. Non crea ordini, non cancella righe e non presume che un’API SAP standard esponga questi campi. Provalo prima in un sistema di collaudo autorizzato. Il file di configurazione determina il destinatario delle credenziali. Crealo localmente con un endpoint verificato. L’indirizzo seguente è fittizio.
+
+```json
+{"collection":"https://example.invalid/odata/MonthlyPlan","item":"Material","month":"Period","quantity":"PlannedQuantity","fixed":{"Plant":"01"}}
+```
+
+```sh
+python3 erp_write.py proposta.json
+python3 erp_write.py proposta.json --config destinazione.json --preview revisione.json
+python3 erp_write.py proposta.json --config destinazione.json --apply revisione.json
+```
+
+Il primo comando controlla il file offline. Il secondo legge le entità e scrive un nuovo file di revisione in chiaro. Il terzo ricontrolla la destinazione, le quantità e gli ETag. Richiede `APPLY` al terminale. Esegue poi una nuova lettura e un PATCH condizionato per ogni riga cambiata. Le operazioni sono separate. Una risposta incerta o un’interruzione può lasciare aggiornamenti parziali. Controlla le righe nel gestionale e prepara una nuova revisione prima di riprovare. Nessun rollback automatico. Conserva file e credenziali fuori dal repository. [Documentazione SAP sul token CSRF](https://help.sap.com/docs/SAP_NETWEAVER_740/68bf513362174d54b58cddec28794093/b35c22518bc72214e10000000a44176d.html).
 
 ## Computer e collaborazione facoltativa
 
@@ -51,11 +78,17 @@ python3 desktop.py --browser
 
 Il comando avvia un server locale su `http://127.0.0.1:8751/` e apre il browser. Con `--serve` apre solo il servizio. Senza argomenti avvia una finestra Linux tramite PyGObject, GTK 3 e WebKit2 4.1 dove disponibili. Su Windows e macOS usa il browser. Tieni il terminale aperto. Arresta il servizio con Ctrl+C. Se cambi porta, profilo o indirizzo, anche i salvataggi del browser cambiano. Fai prima un backup cifrato.
 
-Per sincronizzare tra profili sulla stessa macchina apri la stessa URL in entrambi. Nel menu **••• → Sincronizza versioni** usa la chiave temporanea mostrata nel terminale, un nome di spazio senza dati riservati e una frase condivisa di almeno 12 caratteri. Scegli **Invia versione** sul primo profilo e **Scarica ultima** sul secondo. Tutti i dati della sessione vengono cifrati nel browser. Il servizio mantiene l’ultima copia in `~/.local/share/MasterDemand/versions.sqlite`. Nome dello spazio e revisione restano leggibili. La chiave temporanea autorizza l’intero servizio, quindi condividila solo con persone di fiducia e tramite un canale privato. Conserva la frase separatamente.
+Per sincronizzare tra profili sulla stessa macchina apri la stessa URL in entrambi. Nel menu **••• → Sincronizza versioni** usa la chiave temporanea mostrata nel terminale, un nome di spazio senza dati riservati e una frase condivisa di almeno 12 caratteri. Scegli **Invia versione** sul primo profilo e **Scarica ultima** sul secondo. Tutti i dati della sessione vengono cifrati nel browser. Il servizio mantiene l’ultima copia in `~/.local/share/MasterDemand/versions.sqlite`. Nome dello spazio e revisione restano leggibili. Conserva la chiave amministratore per te. Per distribuire permessi distinti usa per esempio
 
-Per due dispositivi, se hai già accesso SSH al computer che esegue il servizio, apri dal secondo un tunnel privato con `ssh -N -L 127.0.0.1:8751:127.0.0.1:8751 utente@computer`. Apri lo stesso indirizzo locale sul secondo dispositivo. Evita l’esposizione pubblica del server. In alternativa trasferisci un backup cifrato. Ogni aggiornamento è manuale e richiede la revisione corrente. In caso di conflitto, esporta prima una copia locale, poi scarica quella aggiornata e riconcilia le modifiche a mano. Le modifiche concorrenti richiedono una verifica manuale. Chi conosce la chiave temporanea ha accesso al servizio, senza ruoli separati.
+```sh
+python3 desktop.py --browser --member team planner editor --member team review reader
+```
 
-**Storico condiviso** è facoltativo. A ogni invio puoi spuntare **Archivia anche questa versione**. Il servizio conserva in SQLite fino a cinque copie cifrate per spazio oltre alla versione corrente. La sesta sostituisce la copia archiviata più vecchia. I normali invii non cancellano le copie archiviate. Data, ora UTC, spazio e numeri di versione rimangono leggibili. Per rivedere una copia apri **Storico condiviso → Cerca versioni** e usa la frase originale. La copia si apre localmente. Prima di pubblicarla come aggiornamento conserva un backup, scarica la versione più recente e poi riapri la copia storica. Una revisione superata viene respinta dal server.
+Il terminale mostra una chiave temporanea per ciascun partecipante. Il lettore può scaricare la copia corrente e le versioni archiviate dello spazio assegnato. Il pianificatore può anche inviare aggiornamenti. Solo il proprietario usa i modelli locali e ha accesso a tutti gli spazi. Usa **Verifica ruolo** per controllare la chiave. Trasmetti ogni chiave individualmente e conserva la frase condivisa separatamente. Le chiavi sono valide fino al riavvio del servizio. Il controllo riguarda il servizio HTTP, senza protezione contro chi ha accesso diretto ai file del computer o al terminale del proprietario. Un lettore può conservare una copia locale.
+
+Per due dispositivi, se hai già accesso SSH al computer che esegue il servizio, apri dal secondo un tunnel privato con `ssh -N -L 127.0.0.1:8751:127.0.0.1:8751 utente@computer`. Apri lo stesso indirizzo locale sul secondo dispositivo. Evita l’esposizione pubblica del server. In alternativa trasferisci un backup cifrato. Ogni aggiornamento è manuale e richiede la revisione corrente. Se un’altra persona ha aggiornato lo spazio, **Invia versione** confronta la base caricata, il piano locale e il piano condiviso. Le modifiche indipendenti vengono combinate. Scegli quale copia tenere per i conflitti sulla stessa riga articolo-mese, scenario, parametro, eccezione oraria o calendario mensile. Oltre 50 conflitti vengono mostrati i primi 50 e si può scegliere un lato per tutti. Filtri e vista restano locali. Il risultato viene rivalidato prima di sostituire la sessione. Controllalo e invialo separatamente. Un nuovo import o ripristino da file scollega la base precedente. Salva un backup prima di scaricare un altro piano.
+
+**Storico condiviso** è facoltativo. A ogni invio puoi spuntare **Archivia anche questa versione**. Il servizio conserva in SQLite fino a cinque copie cifrate per spazio oltre alla versione corrente. La sesta sostituisce la copia archiviata più vecchia. I normali invii non cancellano le copie archiviate. Data, ora UTC, spazio e numeri di versione rimangono leggibili. Per rivedere una copia apri **Storico condiviso → Cerca versioni** e usa la frase originale. La copia si apre localmente. Una copia storica è una base precedente. Un invio con modifiche attiva il confronto con la versione corrente. Per sostituire singole impostazioni, scarica l’ultima versione e riapplica le modifiche desiderate. Una revisione superata viene respinta dal server.
 
 **••• → Modello locale** mostra il testo prima dell’invio. Usa un’istanza locale di Ollama, con cloud disabilitato, e un modello già presente. Premi **Cerca modelli installati** e scegli un modello di generazione. L’elenco esclude le voci contrassegnate come remote e i nomi contenenti “cloud”. Controlla comunque la configurazione di Ollama. Il servizio inoltra la domanda e il testo mostrato a `127.0.0.1:11434` solo su richiesta. Limite di 16.000 caratteri inclusa domanda. Controlla configurazione, riservatezza, provenienza e correttezza dei risultati. Nessun modello incluso.
 

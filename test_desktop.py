@@ -86,3 +86,19 @@ class Service(unittest.TestCase):
             self.assertEqual(self.call('api/models',{})[1]['models'],['local:latest'])
             self.assertEqual(self.call('api/model',{'model':'other','prompt':'demo'})[0],400)
             self.assertEqual(self.call('api/models',{},Authorization='')[0],403)
+
+    def test_room_members(self):
+        reader = 'Bearer '+desktop.grant(self.server,'North','one','reader')
+        editor = 'Bearer '+desktop.grant(self.server,'North','two','editor')
+        p={'format':desktop.APP+'/secure-v1','salt':'x','iv':'y','data':'z'}
+        d={'room':'North','base':0,'packet':p}
+        self.assertEqual(self.call('api/access',d,Authorization=reader)[1],dict(user='one',role='reader'))
+        self.assertEqual(self.call('api/push',d,Authorization=reader)[0],403)
+        self.assertEqual(self.call('api/push',d,Authorization=editor)[0],200)
+        self.assertEqual(self.call('api/pull',d,Authorization=reader)[1]['packet'],p)
+        for key in [reader,editor]:
+            for path in ['push','pull','history','access']:
+                self.assertEqual(self.call('api/'+path,dict(room='South'),Authorization=key)[0],403)
+            self.assertEqual(self.call('api/models',{},Authorization=key)[0],403)
+        self.server.members.clear()
+        self.assertEqual(self.call('api/pull',d,Authorization=editor)[0],403)

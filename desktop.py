@@ -102,6 +102,25 @@ def generate(model, prompt):
         conn.close()
 
 
+def grant(server,room,user,role):
+    if (role not in ('reader','editor') or not re.fullmatch(r'[\w -]{1,64}',room)
+            or not re.fullmatch(r'[\w.-]{1,48}',user) or (room,user) in server.members):
+        raise ValueError('Expected unique ROOM USER reader|editor')
+    key=secrets.token_urlsafe(24)
+    server.members[room,user]=(role,key)
+    return key
+
+
+def access(server,authorization):
+    provided=authorization.encode()
+    if hmac.compare_digest(provided,('Bearer '+server.token).encode()):
+        return 'owner','owner',None
+    for (room,user),(role,key) in server.members.items():
+        if hmac.compare_digest(provided,('Bearer '+key).encode()):
+            return user,role,room
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
@@ -129,15 +148,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200,(ROOT/name).read_bytes(),mime)
 
     def do_POST(self):
-        if not self.valid_host() or self.headers.get('Origin')!='http://'+self.headers['Host'] or not hmac.compare_digest(
-                self.headers.get('Authorization','').encode(),('Bearer '+self.server.token).encode()):
+        principal=access(self.server,self.headers.get('Authorization',''))
+        if not self.valid_host() or self.headers.get('Origin')!='http://'+self.headers['Host'] or not principal:
             return self.send(403,{'error':'Access denied'})
+        user,role,room=principal
+        if role!='owner' and self.path not in ('/api/pull','/api/history','/api/access','/api/push'):
+            return self.send(403,{'error':'Owner only'})
+        if role=='reader' and self.path=='/api/push':
+            return self.send(403,{'error':'Read only'})
         try:
             size=int(self.headers.get('Content-Length','0'))
             if not 0<size<=(MAX if self.path=='/api/push' else 3_000_000) or self.headers.get_content_type()!='application/json':
                 raise ValueError
             d=json.loads(self.rfile.read(size))
-            if self.path=='/api/push':
+            if room is not None and d.get('room')!=room:
+                return self.send(403,{'error':'Access denied'})
+            if self.path=='/api/access':
+                result={'user':user,'role':role}
+            elif self.path=='/api/push':
                 if not d['packet']:
                     raise ValueError
                 result=revision(self.server.db,d['room'],d['packet'],d['base'],keep=d.get('keep',False))
@@ -167,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_server(port,path):
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     server.token=secrets.token_urlsafe(24)
+    server.members={}
     server.db=path
     return server
 
@@ -214,12 +243,16 @@ if __name__=='__main__':
     mode.add_argument('--serve',action='store_true')
     mode.add_argument('--browser',action='store_true')
     parser.add_argument('--port',type=int,default=8751 if APP=='MasterDemand' else 8752)
+    parser.add_argument('--member',nargs=3,action='append',default=[],metavar=('ROOM','USER','ROLE'),
+                        help='issue one temporary reader or editor key per member and room')
     args=parser.parse_args()
     folder=Path.home()/'.local'/'share'/APP
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     with make_server(args.port,folder/'versions.sqlite') as server:
         url='http://127.0.0.1:'+str(server.server_port)+'/'
-        print(url,'· Session key',server.token,flush=True)
+        print(url,'· Owner session key',server.token,flush=True)
+        for room,user,role in args.member:
+            print(room,user,role,grant(server,room,user,role),flush=True)
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
             if not (args.serve or args.browser):

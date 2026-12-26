@@ -1,4 +1,4 @@
-# MasterDemand · 0.4.1 · Passaggio tecnico
+# MasterDemand · 0.5.0 · Passaggio tecnico
 
 Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. Sorgenti e soli esempi sintetici. Il README descrive installazione, formato e limiti.
 
@@ -6,13 +6,13 @@ Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. 
 
 `index.html` carica gli script classici in ordine. `app.js` gestisce la sessione in memoria. `core.js` contiene il dominio, `shared.js` le utilità di interfaccia e ZIP. `platform.js` gestisce tema, PWA e servizi. `language.js` contiene le traduzioni dei comandi. Mantieni quattro colori per tema in `style.css`, senza bagliori. Non tradurre valori dell'utente o identificatori. `vault.js` gestisce file e versioni cifrate. Conserva la compatibilità con i formati esistenti prima di cambiare schema.
 
-`operations.js` calcola le scorte, accetta OData e alloca il mix continuo. `workspace.js` gestisce le nuove viste, la diagnostica e il ripristino con rivalidazione. `planning.js` mantiene la simulazione discreta separata e verifica l’ultimo mese su dati esclusi dalla scelta. `erp.py` offre una sola lettura facoltativa.
+`operations.js` calcola le scorte, accetta OData e alloca il mix continuo. `workspace.js` gestisce le nuove viste, la diagnostica e il ripristino con rivalidazione. `planning.js` mantiene la simulazione discreta separata e verifica l’ultimo mese su dati esclusi dalla scelta. `erp.py` legge gli export. `erp_write.py` gestisce revisione e aggiornamenti facoltativi da terminale. I test usano un trasporto simulato. Non lanciare aggiornamenti su un ERP reale durante i test.
 
-La demo di 12 articoli su dicembre 2026 produce WAPE circa 16,00% con selezione automatica e 12,41% con valore precedente. Non ottimizzare sulla demo. Per validare usa periodi futuri segregati e dati autorizzati. Per una schedulazione esecutiva servono ancora calendari, vincoli su operatori e risorse condivise, cambi sequenziali e approvazione dei parametri reali.
+La demo di 12 articoli su dicembre 2026 produce WAPE circa 16,00% con selezione automatica e 12,41% con valore precedente. Non ottimizzare sulla demo. Per validare usa periodi futuri segregati e dati autorizzati. `shifts.js` ricalcola il mix mensile, poi riserva minuti interi su macchina, squadra e attrezzatura. `shift-ui.js` gestisce calendari, grafico e proposta ERP. La simulazione non garantisce l’ottimo globale. Verificare regole reali, turni notturni, competenze e precedenze prima di un uso operativo.
 
 `Operations.batches` confronta sette regole di assegnazione e completa la ricerca esaustiva nei casi piccoli. `mixExport` mantiene il deficit una sola volta per articolo. Le versioni precedenti del piano sono accettate senza `lotMode` o `mixMonth`. I test confrontano il risultato con un’enumerazione indipendente e verificano l’assenza di sovrapposizioni.
 
-Le due app condividono lo stesso codice base del servizio locale. Lo storico è disabilitato per ogni nuovo invio salvo scelta esplicita. Il servizio aggiunge la tabella `archive` alla prima richiesta. Le copie precedenti restano leggibili fino alla rotazione. Testare un database della versione 0.3.1 prima di cambiare schema.
+Il servizio di MasterDemand ora differisce da quello di MasterRecall. Verificare i permessi reader/editor e la chiave owner nel servizio locale. `merge.js` confronta tre copie decifrate nel browser, con una sola base attiva in memoria. I calendari sono atomici per mese. Non inviare il risultato senza revisione. Lo storico è disabilitato per ogni nuovo invio salvo scelta esplicita. Il servizio aggiunge la tabella `archive` alla prima richiesta. Le copie precedenti restano leggibili fino alla rotazione. Testare un database della versione 0.3.1 prima di cambiare schema.
 
 ## Controlli di rilascio
 
@@ -23,4 +23,4 @@ Le due app condividono lo stesso codice base del servizio locale. Lo storico è 
 
 ## Confini di fiducia
 
-`desktop.py` offre una finestra Linux opzionale e un servizio Python su loopback con chiave effimera. Le revisioni condivise in SQLite sono snapshot cifrati, senza merge né permessi per singolo utente. Il servizio locale può accedere ai prompt inviati esplicitamente al modello. Controllare le configurazioni e le dipendenze prima di usare dati riservati. Nessun audit indipendente o certificazione.
+`desktop.py` offre una finestra Linux opzionale e un servizio Python su loopback con chiave effimera. Le revisioni condivise in SQLite sono snapshot cifrati, con ruoli temporanei per spazio e unione lato browser. Il servizio locale può accedere ai prompt inviati esplicitamente al modello. Controllare le configurazioni e le dipendenze prima di usare dati riservati. Nessun audit indipendente o certificazione.

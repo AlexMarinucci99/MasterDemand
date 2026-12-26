@@ -6,7 +6,7 @@ function save(name,bytes,type='text/plain;charset=utf-8'){
   a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),20000);
 }
 function modal(title,content){
-  $('box').innerHTML=`<div class="row"><h2>${esc(title)}</h2><button id="close" aria-label="Chiudi">✕</button></div>${content}`;
+  $('box').innerHTML=`<div class="row"><h2>${esc(title)}</h2><button id="close" aria-label="${L('Chiudi','Close')}">✕</button></div>${content}`;
   $('close').onclick=()=>$('box').close();
   if(!$('box').open)$('box').showModal();
   $('box').scrollTop=0;translateUI($('box'));
@@ -17,7 +17,7 @@ function tell(message){
   timeout=setTimeout(()=>$('notice').hidden=true,5000);
 }
 function tabs(labels,current,callback){
-  $('tabs').innerHTML=labels.map((s,i)=>`<button class="${current===i?'active':''}" aria-pressed="${current===i}">${symbol('dashboard list plant trend clock check box move'.split(' ')[i])}${s}</button>`).join('');
+  $('tabs').innerHTML=labels.map((s,i)=>`<button class="${current===i?'active':''}" aria-pressed="${current===i}">${symbol('dashboard list plant trend clock check box move clock'.split(' ')[i])}${s}</button>`).join('');
   const active=$('tabs').children[current];
   if(active&&$('tabs').scrollWidth>$('tabs').clientWidth){
     $('tabs').scrollLeft+=active.getBoundingClientRect().left-$('tabs').getBoundingClientRect().left-10;
