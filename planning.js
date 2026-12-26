@@ -141,6 +141,19 @@ const Planning=(()=>{
       return {id,n,ignored:list.length-n,model,count:best.errors.length,wape:best.wape,scores,future};
     });
   }
+  // Evaluate the model selection rule on one month never seen in training.
+  function holdout(rows){
+    if(!rows.length)return null;
+    const target=rows.reduce((t,r)=>r.mese>t?r.mese:t,'');
+    const actual=new Map(rows.filter(r=>r.mese===target).map(r=>[r.articolo,r.consumi]));
+    const train=rows.filter(r=>r.mese<target),last=new Map();
+    for(const r of train)if(month(r.mese)===month(target)-1)last.set(r.articolo,r.consumi);
+    const pairs=project(train,1).filter(p=>actual.has(p.id)&&last.has(p.id)&&p.n>=6);
+    const total=sum(pairs,p=>actual.get(p.id));
+    return {target,count:pairs.length,available:actual.size,
+      selected:ratio(sum(pairs,p=>Math.abs(p.future[0].q-actual.get(p.id))),total),
+      naive:ratio(sum(pairs,p=>Math.abs(last.get(p.id)-actual.get(p.id))),total)};
+  }
   function warnings(rows,plan,ref,factor,thresholds){
     return groups(rows,r=>r.articolo).map(([id,g])=>{
       const a=metrics(g,plan,ref,factor),flags=[];
@@ -159,6 +172,6 @@ const Planning=(()=>{
       return {id,flags,a,owner,action,gaps,oee};
     }).filter(x=>x.flags.length).sort((a,b)=>b.a.cost-a.a.cost);
   }
-  return {compare,exposure,schedule,scenario,project,warnings,month,date,lags,snap,sum};
+  return {holdout,compare,exposure,schedule,scenario,project,warnings,month,date,lags,snap,sum};
 })();
 if(typeof module!=='undefined')module.exports=Planning;

@@ -25,7 +25,7 @@ function setup(){
 }
 test('navigation, demo and help',()=>{
   const run=setup();
-  for(let page=0;page<(demand?6:3);page++){
+  for(let page=0;page<(demand?8:5);page++){
     const html=run('page='+page+';render();$("root").innerHTML');
     assert.match(html,/<h1>/);assert.doesNotMatch(html,/NaN|undefined|Infinity/);
   }
@@ -56,4 +56,10 @@ test('all scripts and styles match the displayed release',()=>{
     assert.equal(asset.split('?v=')[1],version);
     assert.ok(read(asset.split('?')[0]).length);
   }
+});
+test('plan snapshot restores validated data, overrides and filters atomically',()=>{
+  const run=setup();
+  assert.equal(run("filters.mese='2026-03';const packet=JSON.parse(JSON.stringify(snapshot()));reset();restoreState(packet);filters.mese"),'2026-03');
+  assert.throws(()=>run("packet.cfg.plan='<svg>';restoreState(packet)"));
+  assert.equal(run('plan'),'finale');
 });

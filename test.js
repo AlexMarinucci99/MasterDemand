@@ -122,3 +122,53 @@ test('warnings suggest review with owner and action',()=>{
   const [r]=P.warnings([{...base,gp:-1}],'finale','consumi',1,{wape:.2,bias:.1,oee:.75});
   assert.equal(r.owner,'Controller');assert.ok(r.flags.includes('GP negativo'));
 });
+const Ops=require('./operations');
+test('OData v2 and v4 reject incomplete pages and partial alternatives',()=>{
+  assert.deepEqual(Ops.records({value:[base]}),Ops.records({d:{results:[base]}}));
+  assert.throws(()=>Ops.records({value:[base],'@odata.nextLink':'elsewhere'}));
+  assert.throws(()=>Ops.records([{...base,alt_macchina:'Y'}]));
+  assert.throws(()=>Ops.records([{...base,alt_macchina:base.macchina,alt_velocita:2,alt_oee:1}]));
+});
+test('stock carries backlog without inventing receipts and breaks on gaps',()=>{
+  const jan={...base,mese:'2026-01',lead_time:2,scorta:105,scorta_min:10};
+  const b=Ops.stock([{...base,mese:'2026-02',arrivi:4},jan,{...base,mese:'2026-04'}]);
+  assert.deepEqual(b.map(x=>x.balance),[5,-91,null]);assert.equal(b[0].need,5);assert.equal(b[0].order,'2025-11');
+  assert.equal(Ops.stock([base])[0].need,null);
+});
+test('recorded zero counts, missing costs do not',()=>{
+  assert.deepEqual(Ops.reconcile([base,{...base,costo_reale:0,finale:110}],{}),{count:1,actual:0,estimated:5,gap:5});
+});
+test('LP moves flexible item onto the second line',()=>{
+  const a={...base,macchina:'X',alt_macchina:'Y',alt_velocita:1,alt_oee:1,finale:60,ordini:60};
+  const b={...base,macchina:'X',articolo:'B',finale:60,ordini:60};
+  const p=Ops.optimize([a,b],{hours:1,service:1});
+  assert.equal(p.missing,0);assert.equal(p.margin,240);
+  assert.deepEqual(p.allocations.map(x=>x.qty),[0,60,60]);
+});
+test('service wins over GP, material and zero hours bind',()=>{
+  const a={...base,gp:-2,ordini:20,materiale:14},b={...base,articolo:'B',gp:1000,ordini:0};
+  assert.deepEqual(Ops.optimize([a,b],{hours:1,service:1}).jobs.map(x=>x.qty),[14,46]);
+  assert.equal(Ops.optimize([a,b],{hours:0}).margin,0);
+  assert.throws(()=>Ops.optimize([...demo()],{}));
+});
+test('small continuous LP matches exhaustive integer oracle for unit rates',()=>{
+  for(let i=0;i<32;i++){
+    const a={...base,macchina:'X',alt_macchina:'Y',alt_velocita:1,alt_oee:1,finale:4,ordini:i%4,gp:(i%5)-2};
+    const b={...base,macchina:'X',articolo:'B',finale:5,ordini:1+i%3,gp:4-i%7};
+    const p=Ops.optimize([a,b],{hours:3/60,service:1});
+    let best=[Infinity,-Infinity];
+    for(let x=0;x<=3;x++)for(let y=0;y<=3&&x+y<=4;y++)for(let z=0;z<=3-x;z++){
+      const missing=Math.max(0,a.ordini-x-y)+Math.max(0,b.ordini-z),gp=(x+y)*a.gp+z*b.gp;
+      if(missing<best[0]||missing===best[0]&&gp>best[1])best=[missing,gp];
+    }
+    assert.deepEqual([p.missing,p.margin],best);
+  }
+});
+test('holdout comparison fits on previous months and excludes gaps',()=>{
+  const proj=require('./planning');
+  const valid=demo().filter(r=>r.articolo==='MX-101').map(x=>({...x,consumi:100}));
+  valid.at(-1).consumi=200;
+  const h=proj.holdout(valid);
+  assert.equal(h.count,1);assert.equal(h.naive,.5);assert.equal(h.selected,.5);
+  assert.equal(proj.holdout(valid.filter(x=>x.mese!=='2026-11')).count,0);
+});

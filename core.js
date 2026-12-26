@@ -21,7 +21,7 @@ function validate(lines){
   if(lines.length<2||lines.length>50001)throw Error('Attese da 1 a 50.000 righe dati');
   const header=lines[0].map(x=>String(x).trim().toLowerCase()),seen=new Set();
   for(const field of fields)if(header.filter(x=>x===field).length!==1)throw Error('Colonna assente o ripetuta • '+field);
-  const extras=header.filter(k=>/^(storico_([0-9]|[1-5][0-9]|60)|lotto|setup|materiale|lead_time)$/.test(k));
+  const extras=header.filter(k=>/^(storico_([0-9]|[1-5][0-9]|60)|lotto|setup|materiale|lead_time|scorta|scorta_min|arrivi|costo_reale|alt_macchina|alt_velocita|alt_oee)$/.test(k));
   if(new Set(extras).size!==extras.length||header.some(k=>k?.startsWith('storico_')&&!extras.includes(k)))throw Error('Colonne opzionali duplicate o lag non valido');
   const pos=fields.map(k=>header.indexOf(k));
   return lines.slice(1).map((cells,i)=>{
@@ -43,12 +43,15 @@ function validate(lines){
     for(const k of extras){
       const raw=String(cells[header.indexOf(k)]??'').trim();
       if(!raw)continue;
+      if(k==='alt_macchina'){if(raw.length>125||raw===r.macchina)fail(k);r[k]=raw;continue}
       const v=Number(raw.replace(',','.'));
       if(!/^\d+(?:[.,]\d+)?$/.test(raw)||v>1e12||
          (k==='lead_time'&&(!Number.isInteger(v)||v>60))||
          (k==='storico_'+r.lag&&r.storico!==v))fail(k);
       r[k]=v;
     }
+    if([r.alt_macchina,r.alt_velocita,r.alt_oee].some(x=>x!=null)&&
+      !(r.alt_macchina&&r.alt_velocita>0&&r.alt_oee>0&&r.alt_oee<=1))fail('alt_macchina / alt_velocita / alt_oee');
     const key=JSON.stringify([r.mese,r.articolo]);
     if(seen.has(key))fail('articolo già presente nel mese');
     seen.add(key);return r;

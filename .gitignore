@@ -12,3 +12,7 @@ private/
 *.log
 *handoff*.md
 !esempio.csv
+
+__pycache__/
+*.mdplan
+*.sqlite*

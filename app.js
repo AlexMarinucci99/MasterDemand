@@ -1,10 +1,10 @@
 'use strict';
 let data=industrialDemo(),source='Demo sintetica',page=0,plan='finale',reference='consumi',factor=1,hours=40;
 const filters={famiglia:'',macchina:'',mese:'',lag:''};
-const labels=['Panoramica','Articoli','Capacità','Previsioni','Storico','S&OP'];
-const num=(n,d=0)=>n==null?'—':n.toLocaleString('it-IT',{maximumFractionDigits:d});
+const labels=['Panoramica','Articoli','Capacità','Previsioni','Storico','S&OP','Magazzino','Mix linee'];
+const num=(n,d=0)=>n==null?'—':n.toLocaleString(en?'en-GB':'it-IT',{maximumFractionDigits:d});
 const pct=x=>x==null?'—':num(x*100,2)+'%',eur=n=>num(n)+' €';
-const select=(id,label,list,v)=>`<label>${label}<select id="${id}">${options(list,v)}</select></label>`;
+const select=(id,label,list,v)=>`<label>${label}<select id="${id}">${list.map((k,i)=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(en?(i===0&&k==='Tutti'?'All':['plan','ref'].includes(id)?({finale:'final',storico:'historical',ordini:'orders',consumi:'consumption'}[k]||k):k):k)}</option>`).join('')}</select></label>`;
 const card=(label,x,sub)=>`<div class="panel"><small>${label}</small><div class="kpi">${x}</div><small>${sub}</small></div>`;
 function table(headers,rows){
   return `<div class="table"><table><thead><tr>${headers.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -14,12 +14,12 @@ function chart(rows){
   const series=all.slice(-60);
   const w=Math.max(625,series.length*47+76),max=Math.max(1,...series.flatMap(([,a])=>[a.volume,a.ref]))*1.12;
   const x=i=>65+(w-90)*(i+.5)/series.length,y=v=>225-196*v/max;
-  const grid=[0,1,2,3,4].map(i=>`<path stroke="#e5e9f1" d="M58 ${y(i*max/4)}H${w-10}"/><text x="52" y="${y(i*max/4)+4}" text-anchor="end">${Intl.NumberFormat('it',{notation:'compact'}).format(i*max/4)}</text>`).join('');
+  const grid=[0,1,2,3,4].map(i=>`<path stroke="var(--line)" d="M58 ${y(i*max/4)}H${w-10}"/><text x="52" y="${y(i*max/4)+4}" text-anchor="end">${Intl.NumberFormat('it',{notation:'compact'}).format(i*max/4)}</text>`).join('');
   const plots=['volume','ref'].map((k,j)=>{
-    const color=j?'#078679':'#3459d4',points=series.map(([,a],i)=>x(i)+','+y(a[k])).join(' ');
-    return `<polyline points="${points}" stroke="${color}" fill="none" stroke-width="3" stroke-linejoin="round" ${j?'':'stroke-dasharray="7 4"'}/>`+series.map(([m,a],i)=>`<circle cx="${x(i)}" cy="${y(a[k])}" r="4.6" stroke="white" stroke-width="2" fill="${color}"><title>${m} · ${j?reference:plan} · ${num(a[k],2)}</title></circle>`).join('');
+    const color=j?'var(--accent)':'var(--ink)',points=series.map(([,a],i)=>x(i)+','+y(a[k])).join(' ');
+    return `<polyline points="${points}" stroke="${color}" fill="none" stroke-width="3" stroke-linejoin="round" ${j?'':'stroke-dasharray="7 4"'}/>`+series.map(([m,a],i)=>`<circle cx="${x(i)}" cy="${y(a[k])}" r="4.6" stroke="var(--paper)" stroke-width="2" fill="${color}"><title>${m} · ${j?reference:plan} · ${num(a[k],2)}</title></circle>`).join('');
   }).join('');
-  return `${all.length>60?"<small>Grafico limitato agli ultimi 60 mesi</small>":""}<div class="table"><svg viewBox="0 0 ${w} 264" width="100%" style="min-width:${w}px;display:block" role="img" aria-label="Volumi mensili, dati disponibili nella tabella sottostante" font-size="12" fill="#62708a">${grid}${plots}${series.map(([m],i)=>`<text x="${x(i)}" y="250" text-anchor="middle">${m.slice(5)}/${m.slice(2,4)}</text>`).join('')}</svg></div>
+  return `${all.length>60?"<small>Grafico limitato agli ultimi 60 mesi</small>":""}<div class="table"><svg viewBox="0 0 ${w} 264" width="100%" style="min-width:${w}px;display:block" role="img" aria-label="Volumi mensili, dati disponibili nella tabella sottostante" font-size="12" fill="var(--ink)">${grid}${plots}${series.map(([m],i)=>`<text x="${x(i)}" y="250" text-anchor="middle">${m.slice(5)}/${m.slice(2,4)}</text>`).join('')}</svg></div>
   <details><summary>Valori mensili</summary>${table(['Mese',plan,reference,'WAPE'],all.map(([m,a])=>[m,num(a.volume,2),num(a.ref,2),pct(a.wape)]))}</details>`;
 }
 function summary(rows,a){
@@ -30,17 +30,17 @@ function summary(rows,a){
     ${card('WAPE',pct(a.wape),'Errore per articolo e mese')}
     ${card('Bias',pct(a.bias),a.bias==null?'Riferimento nullo':a.bias<0?'Sottostima complessiva':a.bias>0?'Sovrastima complessiva':'In equilibrio')}
     ${card('Costo ipotetico',eur(a.cost),'Eccessi e urgenze')}</div>
-    <div class="grid two"><section class="panel"><div class="row"><h2>Volumi mensili</h2><div class="actions"><span class="chip">┄ Piano ${plan}</span><span class="tag">● ${reference}</span></div></div>${chart(rows)}</section>
+    <div class="grid two"><section class="panel"><div class="row"><h2>Volumi mensili</h2><div class="actions"><span class="chip">┄ ${L('Piano','Plan')} ${plan}</span><span class="tag">● ${reference}</span></div></div>${chart(rows)}</section>
     <section class="panel stack"><h2>Costo per versione</h2><small>Prima della variazione simulata</small>
-    ${versions.map(([k,b])=>`<div><div class="row"><b style="text-transform:capitalize">${k}</b><strong>${eur(b.cost)}</strong></div><div class="track"><div style="width:${100*b.cost/scale}%;background:${plan===k?'var(--accent)':'#b5c5fc'}"></div></div><small>WAPE ${pct(b.wape)}</small></div>`).join('')}
-    <div class="note">${new Set(rows.map(r=>r.lag)).size>1?'Lo storico include lag diversi. Filtra un singolo lag per confronti omogenei.':'Piano storico rilevato '+rows[0].lag+' mesi prima del mese di riferimento.'}</div></section></div>
+    ${versions.map(([k,b])=>`<div><div class="row"><b style="text-transform:capitalize">${k}</b><strong>${eur(b.cost)}</strong></div><div class="track"><div style="width:${100*b.cost/scale}%;background:${plan===k?'var(--accent)':'var(--ink)'}"></div></div><small>WAPE ${pct(b.wape)}</small></div>`).join('')}
+    <div class="note">${new Set(rows.map(r=>r.lag)).size>1?'Lo storico include lag diversi. Filtra un singolo lag per confronti omogenei.':L('Piano storico rilevato '+rows[0].lag+' mesi prima del mese di riferimento.','Historical plan captured '+rows[0].lag+' months before the target month.')}</div></section></div>
     <section class="panel"><div class="row"><h2>Impatto dello scenario</h2><button class="link" id="more">Esamina articoli →</button></div>
     ${table(['Eccesso','Costo eccesso','Carenza','Costo urgenze','Ore in eccesso','Ordini − consumi'],[[num(a.excess),eur(a.hold),num(a.short),eur(a.rush),num(a.extraHours,1),num(a.delta)]])}
     <p style="margin-top:12px">Stima a costi unitari costanti. Un errore di previsione non dimostra una perdita effettiva.</p></section>`;
 }
 function items(rows){
   const list=groups(rows,r=>r.articolo).map(([id,g])=>[id,metrics(g,plan,reference,factor)]).sort((a,b)=>b[1].cost-a[1].cost);
-  return `<section class="panel"><h2>Priorità per costo stimato</h2><p>${list.length} articoli · Errori assoluti calcolati prima dell’aggregazione.</p>${table(['Articolo','Piano',reference,'Δ ordini − consumi','WAPE','Bias','Ore piano','Costo'],list.map(([id,a])=>[id,num(a.volume),num(a.ref),num(a.delta),pct(a.wape),pct(a.bias),num(a.hours,1),eur(a.cost)]))}</section>`;
+  return `<section class="panel"><h2>Priorità per costo stimato</h2><p>${list.length} ${L('articoli · Prime 500 righe · Errori assoluti calcolati prima dell’aggregazione.','items · First 500 rows · Absolute errors computed before aggregation.')}</p>${table(['Articolo','Piano',reference,'Δ ordini − consumi','WAPE','Bias','Ore piano','Costo'],list.slice(0,500).map(([id,a])=>[id,num(a.volume),num(a.ref),num(a.delta),pct(a.wape),pct(a.bias),num(a.hours,1),eur(a.cost)]))}</section>`;
 }
 let service=80,efficiency=100,horizon=3,overrides={},scenarios=[];
 const thresholds={wape:.2,bias:.1,oee:.75};
@@ -51,6 +51,8 @@ const line=(name,v)=>[name,pct(v.service),num(v.missing),num(v.hours,1),num(v.ma
 function industrialDemo(){
   return demo().map((r,i)=>({...r,storico_1:Math.round((r.finale*2+r.storico)/3),
     storico_2:Math.round((r.finale+r.storico*2)/3),lead_time:1+i%3,lotto:i%2?25:10,setup:15+i%3*5,
+    scorta:i<12?850:'',arrivi:Math.round(r.finale*.96),scorta_min:500,
+    costo_reale:Math.round(metrics([r]).cost*.94),alt_macchina:i%2?'Linea 1':'Linea 2',alt_velocita:17+i%8,alt_oee:.8,
     materiale:Math.round(r.finale*(i%4?1.2:.88))}));
 }
 function capacity(rows){
@@ -69,13 +71,16 @@ function capacity(rows){
     ${mix.sort((a,b)=>b.missing-a.missing).map(p=>`<details><summary class="${p.missing>.00001?'negative':''}">${esc(p.name)} · ${num(p.used,1)} / ${num(p.capacity,2)} h · GP ${eur(p.margin)} · Minimo scoperto ${num(p.missing,1)}</summary>${table(['Articolo','GP €/min','Minimo','Richiesto','Lotto','Max fattibile per materiale e piano','Setup min','Prodotto','Deficit','Minuti','GP €'],p.detail.map(d=>[d.id,num(d.gpMin,3),num(d.floor,2),num(d.requested,2),d.lot,num(d.max,2),d.setup,num(d.qty,2),num(d.missing,2),num(d.minutes,1),num(d.margin,2)]))}</details>`).join('')}</section>`;
 }
 function forecasts(rows){
-  const list=Planning.project(rows,horizon);
+  const list=Planning.project(rows,horizon),check=Planning.holdout(rows);
   return `<section class="panel stack"><div class="row"><h2>Proiezioni per articolo</h2>${select('horizon','Orizzonte in mesi',['1','3','6','12'],String(horizon))}</div>
+    <div class="note">${L('Prova indipendente','Independent check')} · ${check.target} · ${check.count}/${check.available} ${L('articoli con almeno 6 mesi precedenti','items with 6+ previous months')}<br>
+    WAPE ${L('modello selezionato','selected model')} ${pct(check.selected)} · ${L('ultimo valore','last value')} ${pct(check.naive)}
+    ${check.selected!=null&&check.selected>check.naive?L(' · In questo mese l’ultimo valore ha un errore minore.',' · Last value performed better this month.'):''}</div>
     <p>Confronto progressivo sugli stessi mesi usando solo dati precedenti. Almeno tre prove per scegliere un modello. La fascia usa l’80° percentile degli errori assoluti a un passo, senza garanzia di copertura.</p>
-    ${table(['Articolo','Storico utile','Esclusi','Prove','Metodo','WAPE prova','Inizio',...Array.from({length:horizon},(_,i)=>'M+'+(i+1))],list.map(f=>[f.id,f.n,f.ignored,f.count,f.model,pct(f.wape),f.future[0].when,...f.future.map(p=>num(p.q,1))]))}
+    ${table(['Articolo','Storico utile','Esclusi','Prove','Metodo','WAPE prova','Inizio',...Array.from({length:horizon},(_,i)=>'M+'+(i+1))],list.slice(0,500).map(f=>[f.id,f.n,f.ignored,f.count,f.model,pct(f.wape),f.future[0].when,...f.future.map(p=>num(p.q,1))]))}
     <details><summary>Confronto dei modelli e fascia per il primo mese</summary>
-    ${table(['Articolo','Ultimo','Media 3','Livellamento','Ridge','Stagionale','Basso','Alto'],list.map(f=>[f.id,...Array.from({length:5},(_,i)=>pct(f.scores[i]?.wape)),num(f.future[0].low),num(f.future[0].high)]))}</details>
-    <small>Proiezioni ricorsive sui consumi. Si usano al massimo gli ultimi 60 mesi consecutivi. I filtri possono accorciare lo storico. Il punteggio serve a scegliere il modello.</small></section>`;
+    ${table(['Articolo','Ultimo','Media 3','Livellamento','Ridge','Stagionale','Basso','Alto'],list.slice(0,500).map(f=>[f.id,...Array.from({length:5},(_,i)=>pct(f.scores[i]?.wape)),num(f.future[0].low),num(f.future[0].high)]))}</details>
+    <small>Prime 500 righe, CSV completo. Proiezioni ricorsive sui consumi. Si usano al massimo gli ultimi 60 mesi consecutivi. I filtri possono accorciare lo storico. Il punteggio serve a scegliere il modello.</small></section>`;
 }
 const auditColumns=['Articolo','Mese','Decisione','Anticipo','Piano iniziale','Finale','Riferimento','Δ costo €'];
 function audit(rows){
@@ -97,7 +102,7 @@ function steering(rows){
     ${scenarios.map((x,i)=>`<div class="row"><small>${esc(x.name)} · ${x.cfg.plan} × ${num(x.cfg.factor,2)} · ${x.cfg.hours} h · minimo ${pct(x.cfg.service)} · OEE × ${num(x.cfg.efficiency,2)}</small><div class="actions"><button data-recall="${i}">Applica</button><button data-forget="${i}">Rimuovi</button></div></div>`).join('')}</section>
     <section class="panel stack" style="margin-top:16px"><h2>Eccezioni da discutere · ${risks.length}</h2>
     <div class="actions">${numeric('wape','WAPE superiore a (%)',Math.round(thresholds.wape*100),0,500)+numeric('bias','|Bias| superiore a (%)',Math.round(thresholds.bias*100),0,500)+numeric('oee','OEE medio sotto (%)',Math.round(thresholds.oee*100),0,100)}<button id="risk">Aggiorna</button></div>
-    ${riskTable(risks)}<small>Controllo settimanale delle eccezioni. In riunione mensile S&amp;OP verifica le cause e confronta i vincoli prima di approvare il piano. I ruoli indicati sono proposte.</small></section>`;
+    ${riskTable(risks.slice(0,500))}<small>${L("Prime 500 eccezioni · CSV e rapporto completi.","First 500 exceptions · Full CSV and report.")}</small><small>Controllo settimanale delle eccezioni. In riunione mensile S&amp;OP verifica le cause e confronta i vincoli prima di approvare il piano. I ruoli indicati sono proposte.</small></section>`;
 }
 function riskTable(risks){
   return table(['Articolo','Segnali','WAPE','Bias','OEE medio','Costo €','Responsabile','Azione'],risks.map(x=>[x.id,x.flags.join(' · '),pct(x.a.wape),pct(x.a.bias),pct(x.oee),num(x.a.cost,2),x.owner,x.action]));
@@ -119,6 +124,11 @@ function wire(rows){
   function values(keys){
     for(const k of keys)if(!$(k).reportValidity())return false;
     return true;
+  }
+  if(page===7){
+    $('period').onchange=e=>{mixMonth=e.target.value;render()};
+    $('limits').onclick=()=>{page=2;render()};
+    $('export').disabled=!mixResult;
   }
   if(page===2){
     for(const id of ['hours','service','efficiency'])$(id).oninput=()=>{
@@ -168,29 +178,34 @@ function wire(rows){
 }
 
 function report(rows){
-  const result=page===5?[['articolo','segnali','wape','bias','oee','costo','responsabile','azione'],...Planning.warnings(rows,plan,reference,factor,thresholds).map(x=>[x.id,x.flags.join(' / '),x.a.wape,x.a.bias,x.oee,x.a.cost,x.owner,x.action])]:
+  const result=page===6?[stockColumns(),...Operations.stock(rows,config()).map(stockRow)]:
+    page===7?[['mese','articolo','macchina','qta','minuti','gp'],...mixResult.allocations.map(x=>[mixMonth,x.id,x.name,x.qty,x.minutes,x.margin])]:
+    page===5?[['articolo','segnali','wape','bias','oee','costo','responsabile','azione'],...Planning.warnings(rows,plan,reference,factor,thresholds).map(x=>[x.id,x.flags.join(' / '),x.a.wape,x.a.bias,x.oee,x.a.cost,x.owner,x.action])]:
     page===4?[auditColumns,...Planning.exposure(rows,reference).map(d=>[d.id,d.target,d.decision,d.lead,d.early,d.final,d.actual,d.impact])]:
     page===3?[['articolo','mese','metodo','previsione','basso','alto','confronti','wape'],...Planning.project(rows,horizon).flatMap(r=>r.future.map(f=>[r.id,f.when,r.model,f.q,f.low,f.high,r.count,r.wape]))]:
     page===2?[['mese_macchina','articolo','ore_disponibili','piano','fattore','minimo','richiesto','allocato','deficit','minuti','gp_min_eff','gp'],...Planning.schedule(rows,config()).flatMap(p=>p.detail.map(d=>[p.name,d.id,p.capacity,plan,factor,d.floor,d.requested,d.qty,d.missing,d.minutes,d.gpMin,d.margin]))]:
     [['mese','articolo','lag','piano','fattore','riferimento','volume','consuntivo','assoluto','eccesso','carenza','costo','ore','ordini_meno_consumi'],...rows.map(r=>{const a=metrics([r],plan,reference,factor);return [r.mese,r.articolo,r.lag,plan,factor,reference,a.volume,a.ref,a.abs,a.excess,a.short,a.cost,a.hours,a.delta]})];
   save('MasterDemand-'+labels[page]+'.csv','\uFEFF'+result.map(row=>row.map(x=>typeof x==='number'?String(+x.toFixed(7)).replace('.',','):'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv');
 }
-function render(){
-  tabs(labels,page,i=>{page=i;render()});
+function render(){draw();translateUI($('root'))}
+function draw(){
+  tabs(en?['Overview','Items','Capacity','Forecasts','History','S&OP','Inventory','Line mix']:labels,page,i=>{page=i;render()});
   const rows=data.filter(r=>Object.entries(filters).every(([k,v])=>(page===4&&k==='lag')||!v||String(r[k])===v));
-  $('root').innerHTML=`<div class="head"><div><h1>${['Analisi della domanda','Dettaglio articoli','Capacità produttiva','Previsioni di consumo','Piano al lead time','Riunione S&OP'][page]}</h1><p>${esc(source)} &nbsp; · &nbsp; ${rows.length} osservazioni &nbsp; · &nbsp; ${new Set(rows.map(r=>r.articolo)).size} articoli</p></div>
-    <div class="actions"><button id="template">Modello CSV</button><button id="export" ${rows.length?'':'disabled'}>↓ Esporta CSV</button><button id="print">Stampa</button></div></div>
+  $('root').innerHTML=`<div class="head"><div><h1>${['Analisi della domanda','Dettaglio articoli','Capacità produttiva','Previsioni di consumo','Piano al lead time','Riunione S&OP','Scorte e costi','Ottimizzazione del mix'][page]}</h1><p>${esc(en&&source==='Demo sintetica'?'Sample data':source)} &nbsp; · &nbsp; ${rows.length} ${L('osservazioni','rows')} &nbsp; · &nbsp; ${new Set(rows.map(r=>r.articolo)).size} ${L('articoli','items')}</p></div>
+    <div class="actions">${page===0?`<button id="diagnose" ${rows.length?'':'disabled'}>${L('Diagnosi','Diagnostics')}</button>`:''}<button id="archive">${L("Piani","Plans")}</button><button id="template">Modello CSV</button><button id="export" ${rows.length?'':'disabled'}>↓ Esporta CSV</button><button id="print">Stampa</button></div></div>
     <section class="panel controls">
     ${Object.keys(filters).filter(k=>!(page===4&&k==='lag')).map((k,i)=>select(k,['Famiglia','Macchina','Mese','Lag (mesi)'][i],['Tutti',...new Set(data.map(r=>String(r[k])).sort(k==='lag'?(a,b)=>a-b:undefined))],filters[k]||'Tutti')).join('')}
-    ${page!==3&&page!==4?select('plan','Piano',['finale','baseline','storico'],plan):''}${page<2||page>=4?select('ref','Riferimento',['consumi','ordini'],reference):''}
-    ${page!==3&&page!==4?`<label>Variazione ${num((factor-1)*100)}%<input id="factor" type="range" min="-40" max="40" value="${Math.round((factor-1)*100)}"></label>`:''}<button id="reset" class="link">Azzera</button></section>
-    <div style="margin-top:17px">${rows.length?[summary,items,capacity,forecasts,audit,steering][page](rows,metrics(rows,plan,reference,factor)):'<div class="note">Nessun dato con questi filtri. Usa Azzera per ripartire.</div>'}</div>`;
+    ${page!==3&&page!==4?select('plan','Piano',['finale','baseline','storico'],plan):''}${page<2||(page>=4&&page<7)?select('ref','Riferimento',['consumi','ordini'],reference):''}
+    ${page!==3&&page!==4?`<label>${L('Variazione','Change')} ${num((factor-1)*100)}%<input id="factor" type="range" min="-40" max="40" value="${Math.round((factor-1)*100)}"></label>`:''}<button id="reset" class="link">Azzera</button></section>
+    <div style="margin-top:17px">${rows.length?[summary,items,capacity,forecasts,audit,steering,inventory,optimizePane][page](rows,metrics(rows,plan,reference,factor)):'<div class="note">Nessun dato con questi filtri. Usa Azzera per ripartire.</div>'}</div>`;
   for(const k in filters)if($(k))$(k).onchange=e=>{filters[k]=e.target.selectedIndex?e.target.value:'';render()};
   if($('plan'))$('plan').onchange=e=>{plan=e.target.value;render()};
   if($('ref'))$('ref').onchange=e=>{reference=e.target.value;render()};
   if($('factor'))$('factor').onchange=e=>{factor=1+Number(e.target.value)/100;render();$('factor').focus()};
   if(rows.length)wire(rows);
   if($('more'))$('more').onclick=()=>{page=1;render();scrollTo(0,0)};
+  if(page===0)$('diagnose').onclick=()=>diagnostics(rows);
+  $('archive').onclick=archive;
   $('export').onclick=()=>report(rows);
   $('reset').onclick=reset;
   $('template').onclick=()=>save('modello.csv',[Object.keys(industrialDemo()[0]),...industrialDemo().slice(0,2).map(r=>Object.values(r))].map(x=>x.join(';')).join('\n'),'text/csv');
@@ -217,21 +232,21 @@ async function excel(file){
     return a;
   }).filter(a=>a.length);
 }
-$('files').accept='.xlsx,.csv,.tsv';$('pick').onclick=()=>$('files').click();
+$('files').accept='.xlsx,.csv,.tsv,.json';$('pick').onclick=()=>$('files').click();
 $('files').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;e.target.value='';
   try{
     if(file.size>25000000)throw Error('Limite file 25 MB');
-    const next=validate(/\.xlsx$/i.test(file.name)?await excel(file):csv(await file.text()));
+    const next=/\.json$/i.test(file.name)?Operations.records(JSON.parse(await file.text())):validate(/\.xlsx$/i.test(file.name)?await excel(file):csv(await file.text()));
     scenarios=[];data=next;source=file.name;page=0;reset();tell('Dati caricati in memoria');
   }catch(err){modal('Importazione non riuscita','<p>'+esc(err.message)+'</p><p>I dati precedenti sono rimasti intatti. Controlla la guida e il modello CSV.</p>')}
 };
 $('guide').onclick=()=>{
-  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
+  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
   <h3>Piani completi</h3><p>Baseline, finale e storico sono versioni alternative della domanda complessiva. Definisci a monte come integrare ordini e forecast residuo. Non sommare versioni. Il lag indica l’anticipo dello storico in mesi.</p>
   <h3>Prestazioni e costi</h3><p>Velocità in unità/minuto, OEE in decimali, GP e costi in €/unità. Ore = volume / (velocità × OEE × 60). Il costo stima eccesso × costo_eccesso più carenza × costo_urgenza per riga.</p>
   <p>WAPE = somma degli errori assoluti / totale di riferimento. Bias = scarto netto / totale di riferimento. Un trattino indica un denominatore nullo. Per esportare in PDF usa Stampa.</p>
   <div class="actions"><button id="demo">Riapri demo sintetica</button></div>`);
   $('demo').onclick=()=>{scenarios=[];data=industrialDemo();source='Demo sintetica';page=0;$('box').close();reset()};
 };
-render();
+boot();render();
