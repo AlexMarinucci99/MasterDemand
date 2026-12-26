@@ -3,9 +3,10 @@ let data=industrialDemo(),source='Demo sintetica',page=0,plan='finale',reference
 let filtersExpanded=false;
 const filters={famiglia:'',macchina:'',mese:'',lag:''};
 const labels=['Panoramica','Articoli','Capacità','Previsioni','Storico','S&OP','Magazzino','Mix linee'];
-const num=(n,d=0)=>n==null?'—':n.toLocaleString(en?'en-GB':'it-IT',{maximumFractionDigits:d});
+const num=(n,d=0)=>n==null?'—':n.toLocaleString(en?'en-GB':'it-IT',
+  n&&Math.abs(n)<.5*10**(-d)?{maximumSignificantDigits:3}:{maximumFractionDigits:d});
 const pct=x=>x==null?'—':num(x*100,2)+'%',eur=n=>num(n)+' €';
-const select=(id,label,list,v)=>`<label>${label}<select id="${id}">${list.map((k,i)=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(en?(i===0&&k==='Tutti'?'All':['plan','ref'].includes(id)?({finale:'final',storico:'historical',ordini:'orders',consumi:'consumption'}[k]||k):k):k)}</option>`).join('')}</select></label>`;
+const select=(id,label,list,v)=>`<label>${label}<select id="${id}">${list.map((k,i)=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(en?(i===0&&k===''?'All':['plan','ref'].includes(id)?({finale:'final',storico:'historical',ordini:'orders',consumi:'consumption'}[k]||k):k):k||'Tutti')}</option>`).join('')}</select></label>`;
 const card=(label,x,sub)=>`<div class="panel"><small>${label}</small><div class="kpi">${x}</div><small>${sub}</small></div>`;
 function table(headers,rows){
   return `<div class="table"><table><thead><tr>${headers.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')}</tbody></table></div>`;
@@ -52,7 +53,7 @@ const line=(name,v)=>[name,pct(v.service),num(v.missing),num(v.hours,1),num(v.ma
 function industrialDemo(){
   return demo().map((r,i)=>({...r,storico_1:Math.round((r.finale*2+r.storico)/3),
     storico_2:Math.round((r.finale+r.storico*2)/3),lead_time:1+i%3,lotto:i%2?25:10,setup:15+i%3*5,
-    scorta:i<12?850:'',arrivi:Math.round(r.finale*.96),scorta_min:500,
+    scorta:i<12?850:undefined,arrivi:Math.round(r.finale*.96),scorta_min:500,
     costo_reale:Math.round(metrics([r]).cost*.94),alt_setup:20+i%3*5,alt_macchina:i%2?'Linea 1':'Linea 2',alt_velocita:17+i%8,alt_oee:.8,
     materiale:Math.round(r.finale*(i%4?1.2:.88))}));
 }
@@ -68,8 +69,8 @@ function capacity(rows){
     </section>
     <div class="grid four">${card('Copertura ordini',pct(s.service),'Quantità coperta sul totale')+card('Minimo scoperto',num(s.missing,1),'Unità sotto il vincolo')+card('GP allocato',eur(s.margin),num(s.hours,1)+' ore impegnate')+card('GP non allocato',eur(s.lostGP),'Potenziale teorico positivo')}</div>
     <section class="panel stack"><h2>Piano per linea</h2>
-    <div class="note">${s.missing>.00001?'Il piano non soddisfa tutti i minimi. Verifica prima le righe con deficit.':'Minimi rispettati nella simulazione.'} Il calcolo è euristico con lotti, materiale e setup. Il GP non allocato non è una perdita certa.</div>
-    ${mix.sort((a,b)=>b.missing-a.missing).map(p=>`<details><summary class="${p.missing>.00001?'negative':''}">${esc(p.name)} · ${num(p.used,1)} / ${num(p.capacity,2)} h · GP ${eur(p.margin)} · Minimo scoperto ${num(p.missing,1)}</summary>${table(['Articolo','GP €/min','Minimo','Richiesto','Lotto','Max fattibile per materiale e piano','Setup min','Prodotto','Deficit','Minuti','GP €'],p.detail.map(d=>[d.id,num(d.gpMin,3),num(d.floor,2),num(d.requested,2),d.lot,num(d.max,2),d.setup,num(d.qty,2),num(d.missing,2),num(d.minutes,1),num(d.margin,2)]))}</details>`).join('')}</section>`;
+    <div class="note">${s.missing>0?'Il piano non soddisfa tutti i minimi. Verifica prima le righe con deficit.':'Minimi rispettati nella simulazione.'} Il calcolo è euristico con lotti, materiale e setup. Il GP non allocato non è una perdita certa.</div>
+    ${mix.sort((a,b)=>b.missing-a.missing).map(p=>`<details><summary class="${p.missing>0?'negative':''}">${esc(p.name)} · ${num(p.used,1)} / ${num(p.capacity,2)} h · GP ${eur(p.margin)} · Minimo scoperto ${num(p.missing,1)}</summary>${table(['Articolo','GP €/min','Minimo','Richiesto','Lotto','Max fattibile per materiale e piano','Setup min','Prodotto','Deficit','Minuti','GP €'],p.detail.map(d=>[d.id,num(d.gpMin,3),num(d.floor,2),num(d.requested,2),d.lot,num(d.max,2),d.setup,num(d.qty,2),num(d.missing,2),num(d.minutes,1),num(d.margin,2)]))}</details>`).join('')}</section>`;
 }
 function forecasts(rows){
   const list=Planning.project(rows,horizon),check=Planning.holdout(rows);
@@ -188,19 +189,20 @@ function report(rows){
     page===3?[['articolo','mese','metodo','previsione','basso','alto','confronti','wape'],...Planning.project(rows,horizon).flatMap(r=>r.future.map(f=>[r.id,f.when,r.model,f.q,f.low,f.high,r.count,r.wape]))]:
     page===2?[['mese_macchina','articolo','ore_disponibili','piano','fattore','minimo','richiesto','allocato','deficit','minuti','gp_min_eff','gp'],...Planning.schedule(rows,config()).flatMap(p=>p.detail.map(d=>[p.name,d.id,p.capacity,plan,factor,d.floor,d.requested,d.qty,d.missing,d.minutes,d.gpMin,d.margin]))]:
     [['mese','articolo','lag','piano','fattore','riferimento','volume','consuntivo','assoluto','eccesso','carenza','costo','ore','ordini_meno_consumi'],...rows.map(r=>{const a=metrics([r],plan,reference,factor);return [r.mese,r.articolo,r.lag,plan,factor,reference,a.volume,a.ref,a.abs,a.excess,a.short,a.cost,a.hours,a.delta]})];
-  save('MasterDemand-'+labels[page]+'.csv','\uFEFF'+result.map(row=>row.map(x=>typeof x==='number'?String(+x.toFixed(7)).replace('.',','):'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv');
+  save('MasterDemand-'+labels[page]+'.csv','\uFEFF'+result.map(row=>row.map(x=>typeof x==='number'?String(+x.toPrecision(15)).replace('.',','):'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv');
 }
 function render(){draw();translateUI($('root'))}
+function visibleRows(){return data.filter(r=>Object.entries(filters).every(([k,v])=>(page===4&&k==='lag')||!v||String(r[k])===v))}
 function draw(){
   tabs(en?['Overview','Items','Capacity','Forecasts','History','S&OP','Inventory','Line mix']:labels,page,i=>{page=i;render()});
-  const rows=data.filter(r=>Object.entries(filters).every(([k,v])=>(page===4&&k==='lag')||!v||String(r[k])===v));
+  const rows=visibleRows();
   $('root').innerHTML=`<div class="head"><div><h1>${['Analisi della domanda','Dettaglio articoli','Capacità produttiva','Previsioni di consumo','Piano al lead time','Riunione S&OP','Scorte e costi','Ottimizzazione del mix'][page]}</h1><p>${esc(en&&source==='Demo sintetica'?'Sample data':source)} &nbsp; · &nbsp; ${rows.length} ${L('osservazioni','rows')} &nbsp; · &nbsp; ${new Set(rows.map(r=>r.articolo)).size} ${L('articoli','items')}</p></div>
     <div class="actions">${page===0?`<button id="diagnose" ${rows.length?'':'disabled'}>${L('Diagnosi','Diagnostics')}</button>`:''}<button id="archive">${L("Piani","Plans")}</button><button id="template">Modello CSV</button><button id="export" ${rows.length?'':'disabled'}>↓ Esporta CSV</button><button id="print">Stampa</button></div></div>
     <button class="filtersToggle" id="toggleFilters" aria-controls="filterBar" aria-expanded="${filtersExpanded}">
       <span>${L('Filtri e piano','Filters and plan')} (${Object.entries(filters).filter(([k,v])=>v&&!(page===4&&k==='lag')).length})</span>
       <span aria-hidden="true">${filtersExpanded?'−':'+'}</span></button>
     <section class="panel controls" id="filterBar">
-    ${Object.keys(filters).filter(k=>!(page===4&&k==='lag')).map((k,i)=>select(k,['Famiglia','Macchina','Mese','Lag (mesi)'][i],['Tutti',...new Set(data.map(r=>String(r[k])).sort(k==='lag'?(a,b)=>a-b:undefined))],filters[k]||'Tutti')).join('')}
+    ${Object.keys(filters).filter(k=>!(page===4&&k==='lag')).map((k,i)=>select(k,['Famiglia','Macchina','Mese','Lag (mesi)'][i],['',...new Set(data.map(r=>String(r[k])).sort(k==='lag'?(a,b)=>a-b:undefined))],filters[k])).join('')}
     ${page!==3&&page!==4?select('plan','Piano',['finale','baseline','storico'],plan):''}${page<2||(page>=4&&page<7)?select('ref','Riferimento',['consumi','ordini'],reference):''}
     ${page!==3&&page!==4?`<label>${L('Variazione','Change')} ${num((factor-1)*100)}%<input id="factor" type="range" min="-40" max="40" value="${Math.round((factor-1)*100)}"></label>`:''}<button id="reset" class="link">Azzera</button></section>
     <div style="margin-top:17px">${rows.length?[summary,items,capacity,forecasts,audit,steering,inventory,optimizePane][page](rows,metrics(rows,plan,reference,factor)):'<div class="note">Nessun dato con questi filtri. Usa Azzera per ripartire.</div>'}</div>`;
@@ -246,11 +248,14 @@ async function excel(file){
 $('files').accept='.xlsx,.csv,.tsv,.json';$('pick').onclick=()=>$('files').click();
 $('files').onchange=async e=>{
   const file=e.target.files[0];if(!file)return;e.target.value='';
+  if($('pick').disabled)return;
+  $('pick').disabled=true;
   try{
     if(file.size>25000000)throw Error('Limite file 25 MB');
     const next=/\.json$/i.test(file.name)?Operations.records(JSON.parse(await file.text())):validate(/\.xlsx$/i.test(file.name)?await excel(file):csv(await file.text()));
     scenarios=[];data=next;source=file.name;page=0;reset();tell('Dati caricati in memoria');
   }catch(err){modal('Importazione non riuscita','<p>'+esc(err.message)+'</p><p>I dati precedenti sono rimasti intatti. Controlla la guida e il modello CSV.</p>')}
+  finally{$('pick').disabled=false}
 };
 $('guide').onclick=()=>{
   modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Puoi specificare i minuti di attrezzaggio alternativi con alt_setup. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>

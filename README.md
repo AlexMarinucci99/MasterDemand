@@ -1,13 +1,15 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.4.0**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.4.1**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.4.0
+## Versione 0.4.1
+
+La gestione dei lotti decimali e delle scorte distingue gli arrotondamenti dai fabbisogni reali. La demo di magazzino riporta il saldo tra mesi consecutivi. Il ripristino dei piani conserva anche le quantità molto piccole. Il riepilogo per il modello locale segue il mese e il metodo selezionati in Mix linee e rispetta i filtri di Storico.
 
 Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Alcuni testi tecnici, esportazioni, guide e avvisi rimangono in italiano.
 

@@ -17,6 +17,15 @@ function csv(text){
   if(quoted)throw Error('Virgolette CSV non chiuse');
   return lines;
 }
+// Correct binary round-off near whole lots without rounding a real shortage up.
+function lotRatio(value,scale=value){
+  const n=Math.round(value);
+  return Math.abs(value-n)<=Math.min(1e-7,8*Number.EPSILON*Math.abs(scale))?n:value;
+}
+function shortfall(target,actual){
+  const gap=target-actual;
+  return gap>8*Number.EPSILON*Math.max(target,actual)?gap:0;
+}
 function validate(lines){
   if(lines.length<2||lines.length>50001)throw Error('Attese da 1 a 50.000 righe dati');
   const header=lines[0].map(x=>String(x).trim().toLowerCase()),seen=new Set();
@@ -29,10 +38,12 @@ function validate(lines){
     if(cells.length>header.length||cells.length<Math.max(...pos)+1)fail('numero colonne');
     const r={};
     fields.forEach((k,j)=>{
-      const s=String(cells[pos[j]]??'').trim();
+      const cell=cells[pos[j]];
+      if(typeof cell!=='string'&&!Number.isFinite(cell))fail(k);
+      const s=String(cell).trim();
       if(!s||s.length>125)fail(k);
       if(j<4){r[k]=s;return}
-      if(!/^-?\d+(?:[.,]\d+)?$/.test(s))fail(k);
+      if(typeof cell!=='number'&&!/^-?\d+(?:[.,]\d+)?$/.test(s))fail(k);
       const n=Number(s.replace(',','.'));
       if(Math.abs(n)>1e12||(n<0&&k!=='gp'))fail(k);
       r[k]=n;
@@ -41,11 +52,13 @@ function validate(lines){
     if(r.velocita<=0||r.oee<=0||r.oee>1)fail('velocità > 0 e OEE in (0,1]');
     if(!Number.isInteger(r.lag)||r.lag>60)fail('lag intero 0–60');
     for(const k of extras){
-      const raw=String(cells[header.indexOf(k)]??'').trim();
+      const cell=cells[header.indexOf(k)]??'';
+      if(typeof cell!=='string'&&!Number.isFinite(cell))fail(k);
+      const raw=String(cell).trim();
       if(!raw)continue;
       if(k==='alt_macchina'){if(raw.length>125||raw===r.macchina)fail(k);r[k]=raw;continue}
       const v=Number(raw.replace(',','.'));
-      if(!/^\d+(?:[.,]\d+)?$/.test(raw)||v>1e12||
+      if((typeof cell!=='number'&&!/^\d+(?:[.,]\d+)?$/.test(raw))||v<0||v>1e12||
          (k==='lead_time'&&(!Number.isInteger(v)||v>60))||
          (k==='storico_'+r.lag&&r.storico!==v))fail(k);
       r[k]=v;
@@ -120,4 +133,4 @@ function forecast(rows){
     return {id,when,n,count,value:predict(t,n),w1:actual?err1/actual:null,w3:actual?err3/actual:null};
   });
 }
-if(typeof module!=='undefined')module.exports={fields,csv,validate,demo,metrics,groups,allocate,forecast};
+if(typeof module!=='undefined')module.exports={shortfall,lotRatio,fields,csv,validate,demo,metrics,groups,allocate,forecast};

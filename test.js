@@ -231,3 +231,47 @@ test('large schedule respects machine time, lots, materials and non-overlap acro
     }
   }
 });
+test('decimal lots agree across capacity and mix without rounding a real shortage up',()=>{
+  const row={...base,ordini:.3,finale:.3,lotto:.1};
+  for(const service of [0,.5,1]){
+    const [cell]=P.schedule([row],{service});
+    assert.equal(cell.produced,.3);assert.equal(cell.skip,0);
+    assert.equal(Ops.batches([row],{service}).allocations[0].lots,3);
+  }
+  const short={...row,materiale:.3-5e-12};
+  assert.equal(Ops.batches([short]).allocations[0].lots,2);
+  assert.equal(P.schedule([short],{service:1})[0].produced,.2);
+});
+test('stock ignores binary round-off but retains a real reorder',()=>{
+  const row={...base,scorta:.3,finale:.1,scorta_min:.2};
+  assert.equal(Ops.stock([row])[0].order,null);
+  assert.equal(Ops.stock([row])[0].need,0);
+  assert.ok(Ops.stock([{...row,finale:.10000000001}])[0].need>0);
+});
+test('small quantities survive JSON and only scalar fields are accepted',()=>{
+  const row={...base,consumi:1e-8,costo_reale:1e-9,gp:-1e-9};
+  assert.deepEqual(Ops.records(JSON.parse(JSON.stringify([row]))),[row]);
+  for(const bad of [{articolo:{}},{ordini:[100]},{scorta:[]},{scorta:-1e-8},{gp:Infinity},{lag:false}]){
+    assert.throws(()=>Ops.records([{...row,...bad}]));
+  }
+  assert.throws(()=>Ops.records({value:[row],__next:'more'}));
+  assert.throws(()=>Ops.records({d:{results:[row],'@odata.nextLink':'more'}}));
+});
+test('integer search respects service on very small lots',()=>{
+  const r={...base,ordini:1e-8,finale:1e-8,lotto:1e-8,gp:-1};
+  const plan=Ops.batches([r],{service:1});
+  assert.equal(plan.missing,0);assert.equal(plan.allocations[0].lots,1);
+});
+test('a second allocation can complete the last decimal lot under a tight time limit',()=>{
+  const row={...base,ordini:.15,finale:.15,lotto:.01};
+  const [cell]=P.schedule([row],{service:.9,hours:.15/60});
+  assert.equal(cell.produced,.15);assert.equal(cell.skip,0);
+});
+test('a short run after setup fits exactly but cannot exceed material or time',()=>{
+  const row={...base,ordini:.01,finale:.01,lotto:.01,setup:15};
+  for(const [materiale,minutes,expected] of [[.01,15.01,.01],[.01,15.009999,0],[.009999,15.01,0]]){
+    const rows=[{...row,materiale}],cfg={hours:minutes/60,service:1};
+    assert.equal(P.schedule(rows,cfg)[0].produced,expected);
+    assert.equal(Ops.batches(rows,cfg).jobs[0].qty,expected);
+  }
+});

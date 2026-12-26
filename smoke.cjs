@@ -98,3 +98,48 @@ test('lot and LP mode switching changes export without double-counting deficits'
   assert.equal(run('document.getElementById("mixMode").onchange({target:{value:"lp"}});mixExport()[1][1]'),'continuo');
   assert.equal(run('restoreState(snapshot());lotMode'),false);
 });
+test('model summary follows the period and solver, excluding item names and stale results',()=>{
+  const run=setup();
+  let ctx=JSON.parse(run("page=7;mixMonth='2026-03';render();modelContext()"));
+  assert.equal(ctx.month,'2026-03');assert.equal(ctx.rows,12);
+  assert.equal(ctx.simulation.margin,run('mixResult.margin'));
+  assert.doesNotMatch(JSON.stringify(ctx),/MX-/);
+  assert.equal(run("lotMode=false;render();JSON.parse(modelContext()).simulation.method"),'continuous');
+  assert.equal(run("filters.lag='59';render();JSON.parse(modelContext()).simulation"),null);
+  assert.equal(run("page=4;render();JSON.parse(modelContext()).rows"),144);
+});
+test('tiny volumes survive plan snapshots and report export',()=>{
+  const run=setup();
+  run('data[0].finale=1e-8;restoreState(JSON.parse(JSON.stringify(snapshot())))');
+  assert.equal(run("let output;save=(n,s)=>{output=s};report(data);Number(csv(output)[1][6].replace(',','.'))"),1e-8);
+});
+test('closing the plans dialog cancels an outstanding restore',async()=>{
+  const run=setup();
+  await run("Vault.run=async()=>['v'];Vault.unseal=async()=>{ $('box').close();return snapshot() };restoreState=()=>{throw Error('closed')};archive()");
+  await run("$('status').isConnected=true;$('load').onclick()");
+  assert.equal(run("$('status').textContent"),'OK');
+});
+test('demo inventory carries between months and survives restore unchanged',()=>{
+  const run=setup();
+  const before=run('const ledger=Operations.stock(data);JSON.stringify(ledger)');
+  assert.equal(run('ledger[12].opening'),run('ledger[0].balance'));
+  assert.equal(run('restoreState(JSON.parse(JSON.stringify(snapshot())));JSON.stringify(Operations.stock(data))'),before);
+});
+test('all filter is distinct from a real family named Tutti',()=>{
+  const run=setup();
+  run("data[0].famiglia='Tutti';render()");
+  assert.match(run("$('root').innerHTML"),/<option value="" selected>Tutti/);
+  assert.equal(run("$('famiglia').onchange({target:{selectedIndex:1,value:'Tutti'}});visibleRows().length"),1);
+});
+test('a small genuine shortage is visible in capacity and diagnostics',()=>{
+  const run=setup();
+  const view=run("data=[{...data[0],ordini:1e-8,finale:1e-8,materiale:0}];page=2;render();$('root').innerHTML");
+  assert.match(view,/non soddisfa tutti i minimi/);
+  assert.match(run("diagnostics(data);$('box').innerHTML"),/Verifica ore/);
+});
+test('failed import preserves session and allows retry',async()=>{
+  const run=setup(),before=run('JSON.stringify(snapshot())');
+  await run('$("files").onchange({target:{files:[{name:"bad.json",text:async()=>"{bad"}]}})');
+  assert.equal(run('JSON.stringify(snapshot())'),before);
+  assert.equal(run('$("pick").disabled'),false);
+});

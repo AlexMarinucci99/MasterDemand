@@ -1,9 +1,10 @@
 'use strict';
 const Operations=(()=>{
-  const {validate,groups,metrics}=typeof module==='undefined'?globalThis:require('./core');
+  const {validate,groups,metrics,lotRatio,shortfall}=typeof module==='undefined'?globalThis:require('./core');
   function records(json){
     const rows=json?.d?.results??json?.value??json;
-    if(!Array.isArray(rows)||!rows.length||rows.length>50000||json?.['@odata.nextLink']||json?.d?.__next||json?.['odata.nextLink'])throw Error('Serve un export completo di 1–50.000 righe');
+    const partial=[json,json?.d].some(x=>x&&['@odata.nextLink','odata.nextLink','__next'].some(k=>Object.hasOwn(x,k)));
+    if(!Array.isArray(rows)||!rows.length||rows.length>50000||partial)throw Error('Serve un export completo di 1–50.000 righe');
     const keys=new Set();
     for(const row of rows){
       if(!row||typeof row!=='object'||Array.isArray(row))throw Error('Formato record non valido');
@@ -25,6 +26,7 @@ const Operations=(()=>{
         const opening=r.scorta??(last===t-1?balance:null);
         const demand=r[plan]*factor,receipts=r.arrivi??0,safety=r.scorta_min??0;
         balance=opening==null?null:opening+receipts-demand;
+        if(balance!=null&&Math.abs(balance-safety)<=8*Number.EPSILON*Math.max(Math.abs(opening),receipts,demand,safety))balance=safety;
         const need=balance==null?null:Math.max(0,safety-balance);
         out.push({id,when:r.mese,opening,receipts,demand,balance,safety,need,order:need>0?date(t-(r.lead_time??r.lag)):null});
         last=t;
@@ -103,7 +105,7 @@ const Operations=(()=>{
       job.qty+=qty;
       allocations.push({id:job.id,name,qty,minutes:qty/rate,margin:qty*job.gp});
     }
-    const missing=jobs.reduce((s,x)=>s+Math.max(0,x.floor-x.qty),0);
+    const missing=jobs.reduce((s,x)=>s+shortfall(x.floor,x.qty),0);
     const margin=allocations.reduce((s,x)=>s+x.margin,0);
     return {jobs,allocations,missing,margin,machines};
   }
@@ -126,11 +128,14 @@ const Operations=(()=>{
       }
     });
     const free=new Map(relaxed.machines),lots=routes.map(()=>0);
-    const units=(quantity,lot)=>Math.floor(quantity/lot+1e-10);
+    const units=(quantity,lot)=>Math.floor(lotRatio(quantity/lot));
     const duration=(v,n)=>n? v.setup+n*jobs[v.i].lot/v.rate:0;
+    const remaining=j=>Math.max(0,Math.ceil(lotRatio(j.floor/j.lot))-Math.round(j.qty/j.lot));
     function room(v){
       const job=jobs[v.i],minutes=free.get(v.name)-(lots[v.index]?0:v.setup);
-      return Math.max(0,Math.min(units(job.cap-job.qty,job.lot),units(minutes*v.rate,job.lot)));
+      const byTime=Math.floor(lotRatio(minutes*v.rate/job.lot,relaxed.machines.get(v.name)*v.rate/job.lot));
+      const byMaterial=units(job.cap,job.lot)-Math.round(job.qty/job.lot);
+      return Math.max(0,Math.min(byMaterial,byTime));
     }
     function add(v,n){
       const old=lots[v.index],next=old+n;
@@ -138,13 +143,12 @@ const Operations=(()=>{
       lots[v.index]=next;jobs[v.i].qty+=n*jobs[v.i].lot;
     }
     let best=null,optimal=false;
+    const compare=(a,b)=>Math.abs(a-b)<=8*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b))?0:a-b;
     function score(){
       let missing=0,margin=0,minutes=0;
-      for(const j of jobs){missing+=Math.max(0,j.floor-j.qty);margin+=j.qty*j.gp}
+      for(const j of jobs){missing+=shortfall(j.floor,j.qty);margin+=j.qty*j.gp}
       for(const v of routes)minutes+=duration(v,lots[v.index]);
-      if(!best||missing<best.missing-1e-7||
-        Math.abs(missing-best.missing)<1e-7&&(margin>best.margin+1e-7||
-        Math.abs(margin-best.margin)<1e-7&&minutes<best.minutes)){
+      if(!best||(compare(missing,best.missing)||compare(best.margin,margin)||minutes-best.minutes)<0){
         best={missing,margin,minutes,lots:lots.slice()};
       }
     }
@@ -162,11 +166,11 @@ const Operations=(()=>{
       // Start from LP quantities when feasible, rounding down to complete lots.
       if(i===priority.length)for(const v of ordered){
         const j=jobs[v.i],q=relaxed.allocations[v.index].qty;
-        const max=j.gp<0?Math.ceil(Math.max(0,j.floor-j.qty)/j.lot):Infinity;
+        const max=j.gp<0?remaining(j):Infinity;
         add(v,Math.min(max,room(v),units(q,j.lot)));
       }
       for(const v of ordered){
-        const j=jobs[v.i],n=Math.ceil(Math.max(0,j.floor-j.qty)/j.lot-1e-10);
+        const j=jobs[v.i],n=remaining(j);
         add(v,Math.min(room(v),n));
       }
       for(const v of ordered.sort((a,b)=>value(b)-value(a)))if(jobs[v.i].gp>0)add(v,room(v));

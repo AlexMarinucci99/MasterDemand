@@ -32,7 +32,7 @@ function optimizePane(rows){
   try{
     const period=rows.filter(x=>x.mese===mixMonth),cfg=config(),lp=Operations.optimize(period,cfg);
     const r=mixResult=lotMode?Operations.batches(period,cfg,lp):lp;
-    const active=r.allocations.filter(x=>x.qty>1e-8);
+    const active=r.allocations.filter(x=>x.qty>0);
     const status=lotMode?(r.optimal?L('Ricerca esaustiva','Exhaustive search'):L('Piano euristico','Heuristic plan')):L('Ottimo continuo','Continuous optimum');
     return prefix+`<div class="note"><strong>${status}</strong> · GP ${eur(r.margin)} · ${L('Minimo scoperto','Unmet floor')} ${num(r.missing,2)}
       ${lotMode?`<br><small>${L('Senza lotti e setup','Without lots and setups')} · GP ${eur(lp.margin)} · ${L('Minimo scoperto','Unmet floor')} ${num(lp.missing,2)}</small>`:''}</div>
@@ -45,8 +45,8 @@ function optimizePane(rows){
         active.map(x=>[x.name,x.id,num(x.qty,3),...(lotMode?[x.lots,num(x.setup,2),num(x.start,2),num(x.end,2)]:[]),num(x.minutes,2),num(x.margin,2)])):
         `<p>${L('Nessuna quantità assegnata. Verifica capacità, lotti e materiale.','Nothing assigned. Check capacity, lots and material.')}</p>`}
       <small>${lotMode?L('Minuti dal primo minuto disponibile su ogni macchina, setup incluso. La sequenza presuppone che le linee possano lavorare in parallelo.','Minutes from each machine’s first available minute, including setup. Lines can operate concurrently.'):L('Quantità frazionabili senza setup o lotti.','Fractional quantities without setups or lots.')}</small>
-      <details ${r.missing>1e-6?'open':''}><summary>${L('Copertura per articolo','Coverage by item')}</summary>
-      ${table(['Articolo','Minimo',L('Limite','Limit'),L('Prodotto','Output'),'Deficit'],r.jobs.map(x=>[x.id,num(x.floor,2),num(x.cap,2),num(x.qty,2),num(Math.max(0,x.floor-x.qty),2)]))}</details>
+      <details ${r.missing>0?'open':''}><summary>${L('Copertura per articolo','Coverage by item')}</summary>
+      ${table(['Articolo','Minimo',L('Limite','Limit'),L('Prodotto','Output'),'Deficit'],r.jobs.map(x=>[x.id,num(x.floor,2),num(x.cap,2),num(x.qty,2),num(shortfall(x.floor,x.qty),2)]))}</details>
       <details><summary>${L('Ipotesi di calcolo','Assumptions')}</summary>
       <p>${L('Prima si riducono le unità mancanti sui minimi, poi si massimizza il GP. Il materiale è condiviso tra le due linee dello stesso articolo. Il filtro macchina seleziona la linea primaria.','Minimize unmet units first, then maximize GP. Material is shared across both routes for each item. Machine filters use the primary line.')}</p>
       <p>${L('In modalità lotti il multiplo predefinito è 1. Ogni articolo paga un setup su ogni linea usata. Sui casi più grandi si confrontano sette piani senza garanzia di ottimalità. Sono esclusi turni, calendari e cambi dipendenti dalla sequenza.','Default lot size is 1. Each item incurs one setup on each line used. Larger instances compare seven candidates without guaranteeing optimality. Shifts, calendars and sequence-dependent changeovers are excluded.')}</p></details></section>`;
@@ -59,7 +59,7 @@ function mixExport(){
     const j=jobs.get(x.id),first=!seen.has(x.id);
     seen.add(x.id);
     return [mixMonth,lotMode?(mixResult.optimal?'esaustivo':'euristico'):'continuo',x.id,x.name,x.qty,x.minutes,x.margin,
-      x.lot,x.lots,x.setup,x.qty?x.start:null,x.qty?x.end:null,first?j.floor:null,first?Math.max(0,j.floor-j.qty):null];
+      x.lot,x.lots,x.setup,x.qty?x.start:null,x.qty?x.end:null,first?j.floor:null,first?shortfall(j.floor,j.qty):null];
   })];
 }
 function snapshot(){
@@ -95,25 +95,39 @@ async function archive(){
     <select id="versions" aria-label="Versions">${options(keys.reverse(),keys[0])}</select>
     <div class="actions"><button id="load" ${keys.length?'':'disabled'}>${L('Ripristina','Restore')}</button><button id="drop" ${keys.length?'':'disabled'}>${L('Elimina','Delete')}</button></div>
     <label>${L('Apri file cifrato','Open encrypted file')}<input type="file" id="packet" accept=".mdplan"></label><p role="status" id="status"></p>`);
+  const status=$('status'),active=()=>status.isConnected&&$('box').open;
+  let busy=false;
   const act=fn=>async()=>{
-    const status=$('status');status.textContent='…';
+    if(busy||!active())return;
+    busy=true;status.textContent='…';
     try{await fn($('secret').value);status.textContent='OK'}catch(e){status.textContent=e.message}
+    finally{busy=false}
   };
-  $('keep').onclick=act(async p=>{await Vault.run('save',new Date().toISOString(),await Vault.seal(snapshot(),p));await archive();$('status').textContent=L('Piano salvato','Plan saved')});
+  $('keep').onclick=act(async p=>{await Vault.run('save',new Date().toISOString(),await Vault.seal(snapshot(),p));if(!active())return;await archive();$('status').textContent=L('Piano salvato','Plan saved')});
   $('backup').onclick=act(async p=>save('MasterDemand.mdplan',JSON.stringify(await Vault.seal(snapshot(),p))));
-  const open=async(packet,p)=>{if(restoreState(await Vault.unseal(packet,p))){$('box').close();render()}};
+  const open=async(packet,p)=>{const state=await Vault.unseal(packet,p);if(active()&&restoreState(state)){$('box').close();render()}};
   $('load').onclick=act(async p=>open((await Vault.run('get',$('versions').value)).packet,p));
-  $('drop').onclick=act(async()=>{if(confirm(L('Eliminare questa versione?','Delete this version?'))){await Vault.run('delete',$('versions').value);await archive()}});
+  $('drop').onclick=act(async()=>{if(confirm(L('Eliminare questa versione?','Delete this version?'))){await Vault.run('delete',$('versions').value);if(active())await archive()}});
   $('packet').onchange=act(async p=>{const f=$('packet').files[0];$('packet').value='';if(!f||f.size>129000000)throw Error('File non valido');await open(JSON.parse(await f.text()),p)});
 }
 function modelContext(){
-  const rows=data.filter(r=>Object.entries(filters).every(([k,v])=>!v||String(r[k])===v));
-  return JSON.stringify({rows:rows.length,plan,reference,factor,kpi:metrics(rows,plan,reference,factor),simulation:Planning.scenario(rows,config())},null,2);
+  const rows=visibleRows().filter(r=>page!==7||r.mese===mixMonth);
+  const context={rows:rows.length,plan,reference,factor,kpi:metrics(rows,plan,reference,factor)};
+  if(page===7){
+    context.month=mixMonth;
+    context.simulation=rows.length&&mixResult?{
+      method:lotMode?(mixResult.optimal?'exhaustive':'heuristic'):'continuous',
+      margin:mixResult.margin,missing:mixResult.missing,
+      hours:Planning.sum(mixResult.allocations,x=>x.minutes)/60,
+      produced:Planning.sum(mixResult.jobs,x=>x.qty)
+    }:null;
+  }else context.simulation=Planning.scenario(rows,config());
+  return JSON.stringify(context,null,2);
 }
 function diagnostics(rows){
   const a=metrics(rows,plan,reference,factor),cfg=config();
   const top=groups(rows,r=>r.articolo).map(([id,items])=>({id,a:metrics(items,plan,reference,factor)})).sort((x,y)=>y.a.abs-x.a.abs).slice(0,5);
-  const production=Planning.schedule(rows,cfg).filter(x=>x.missing>1e-6).sort((a,b)=>b.missing-a.missing);
+  const production=Planning.schedule(rows,cfg).filter(x=>x.missing>0).sort((a,b)=>b.missing-a.missing);
   const explain=L('Gli errori che si compensano riducono il bias. Il WAPE conserva gli errori assoluti.','Offsetting errors reduce bias. WAPE keeps absolute errors.');
   modal(L('Diagnosi del piano','Plan diagnostics'),`<p>${L('Regole locali · dati filtrati · ipotesi da verificare','Local rules · filtered data · verify assumptions')}</p>
     <h3>${L('Dove si concentra l’errore?','Where is the error concentrated?')}</h3>

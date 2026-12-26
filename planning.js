@@ -1,7 +1,7 @@
 'use strict';
 // Namespaced so that the same module also works from file://, without a bundler.
 const Planning=(()=>{
-  const {metrics,groups}=typeof module==='undefined'?{metrics:globalThis.metrics,groups:globalThis.groups}:require('./core');
+  const {metrics,groups,lotRatio,shortfall}=typeof module==='undefined'?globalThis:require('./core');
   const sum=(list,fn)=>list.reduce((s,x)=>s+fn(x),0);
   const ratio=(n,d)=>d?n/d:null;
   const month=s=>Number(s.slice(0,4))*12+Number(s.slice(5))-1;
@@ -51,26 +51,31 @@ const Planning=(()=>{
       }).sort((a,b)=>b.gpMin-a.gpMin||a.id.localeCompare(b.id));
       function assign(d,target,mandatory){
         const charge=d.qty===0?d.setup:0;
-        const ceiling=Math.min(d.max-d.qty,Math.max(0,free-charge)*d.rate);
-        let qty=Math.min(ceiling,Math.max(0,target-d.qty));
+        // Round cumulative targets. Subtracting the service allocation first
+        // amplifies cancellation when only one more lot remains.
+        const byTime=d.qty+Math.max(0,free-charge)*d.rate;
+        let total=Math.min(d.max,byTime,target);
         if(d.lot){
-          const needed=mandatory?Math.ceil(qty/d.lot):Math.floor(qty/d.lot);
-          qty=Math.min(needed,Math.floor(ceiling/d.lot))*d.lot;
+          const needed=(mandatory?Math.ceil:Math.floor)(lotRatio(target/d.lot));
+          const timed=Math.floor(lotRatio(byTime/d.lot,capacity*60*d.rate/d.lot));
+          const allowed=Math.floor(lotRatio(d.max/d.lot));
+          total=Math.min(d.max,Math.min(needed,timed,allowed)*d.lot);
         }
+        const qty=total-d.qty;
         if(qty<=0)return;
         const used=charge+qty/d.rate;
-        d.qty+=qty;d.minutes+=used;free=Math.max(0,free-used);
+        d.qty=total;d.minutes+=used;free=Math.max(0,free-used);
       }
       for(const d of detail)assign(d,d.floor,true);
       for(const d of detail)if(d.gp>0)assign(d,d.requested,false);
       for(const d of detail){
         d.margin=d.qty*d.gp;
-        d.missing=Math.max(0,d.floor-d.qty);
-        d.unserved=Math.max(0,d.orders-d.qty);
-        d.lostGP=Math.max(0,d.gp)*(d.requested-d.qty);
+        d.missing=shortfall(d.floor,d.qty);
+        d.unserved=shortfall(d.orders,d.qty);
+        d.lostGP=Math.max(0,d.gp)*shortfall(d.requested,d.qty);
       }
       return {name,capacity,used:capacity-free/60,margin:sum(detail,d=>d.margin),
-        missing:sum(detail,d=>d.missing),skip:sum(detail,d=>d.requested-d.qty),
+        missing:sum(detail,d=>d.missing),skip:sum(detail,d=>shortfall(d.requested,d.qty)),
         produced:sum(detail,d=>d.qty),orders:sum(detail,d=>d.orders),unserved:sum(detail,d=>d.unserved),
         lostGP:sum(detail,d=>d.lostGP),detail};
     });
