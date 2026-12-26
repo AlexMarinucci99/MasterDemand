@@ -132,6 +132,9 @@ function wire(rows){
     $('limits').onclick=()=>{page=2;render()};
     $('editShifts').onclick=editShifts;
     $('recoverLots').onchange=e=>{recoverLots=e.target.checked;render()};
+    $('searchOrder').onchange=e=>{searchOrder=e.target.checked;render()};
+    if($('tryFlow'))$('tryFlow').onclick=exampleFlow;
+    if($('flowCSV'))$('flowCSV').onclick=()=>saveTable('MasterDemand-'+mixMonth+'-groups',flowRows(shiftResult));
     if($('dayChartDate'))$('dayChartDate').onchange=refreshDay;
     if($('dayOnly'))$('dayOnly').onchange=refreshDay;
     if($('gapCSV'))$('gapCSV').onclick=()=>saveTable('MasterDemand-'+mixMonth+'-gaps',gapRows(shiftResult));
@@ -157,6 +160,10 @@ function wire(rows){
     };
     $('custom').onclick=()=>{
       const names=new Set(rows.flatMap(r=>[r.macchina,r.alt_macchina].filter(Boolean).map(n=>r.mese+' · '+n)));
+      const visible=new Set(rows.map(r=>JSON.stringify([r.mese,r.articolo])));
+      for(const [month,rules] of Object.entries(calendars))for(const s of rules.stages){
+        if(visible.has(JSON.stringify([month,s.item])))names.add(month+' · '+s.line);
+      }
       const mix=[...names].sort().map(name=>({name,capacity:overrides[name]??hours}));
       modal('Disponibilità per macchina',`<p>Ogni valore modificato sostituisce le ore standard per quella linea e quel mese.</p>
         <div class="grid half">${mix.map((m,i)=>numeric('slot'+i,esc(m.name),m.capacity,0,744,.25)).join('')}</div>
@@ -239,7 +246,7 @@ function draw(){
   $('template').onclick=()=>save('modello.csv',[Object.keys(industrialDemo()[0]),...industrialDemo().slice(0,2).map(r=>Object.values(r))].map(x=>x.join(';')).join('\n'),'text/csv');
   $('print').onclick=()=>print();
 }
-function reset(){recoverLots=true;mixMonth="";lotMode=true;for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
+function reset(){recoverLots=true;searchOrder=false;mixMonth="";lotMode=true;for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
 async function excel(file){
   const z=await unzip(await file.arrayBuffer(),n=>/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/.test(n));
   function xml(key){
@@ -275,7 +282,7 @@ $('files').onchange=async e=>{
 };
 $('guide').onclick=()=>{
   modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Puoi specificare i minuti di attrezzaggio alternativi con alt_setup. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
-  <h3>${L('Turni','Shifts')}</h3><p>${L('Apri Turni e modifica il calendario di esempio. Imposta fermi, date, attrezzature, abilitazioni e riposi. Confronta il minimo scoperto prima e dopo il recupero. Il CSV include le squadre. Prepara per ERP scarica solo articolo, mese e quantità.','Open Shifts and edit the example calendar. Set downtime, dates, tools, qualifications and rest. Compare unmet demand before and after recovery. CSV includes crew IDs. Prepare for ERP exports only item, month and quantity.')}</p>
+  <h3>${L('Turni','Shifts')}</h3><p>${L('Apri Turni e modifica il calendario di esempio. Aggiungi le lavorazioni successive in Cicli multifase. Imposta fermi, date, attrezzature, abilitazioni e riposi. Confronta il minimo scoperto prima e dopo il recupero. Il CSV include le squadre. Prepara per ERP scarica solo articolo, mese e quantità.','Open Shifts and edit the example calendar. Add downstream steps in Multi-step routes. Set downtime, dates, tools, qualifications and rest. Compare unmet demand before and after recovery. CSV includes crew IDs. Prepare for ERP exports only item, month and quantity.')}</p>
   <h3>Piani completi</h3><p>Baseline, finale e storico sono versioni alternative della domanda complessiva. Definisci a monte come integrare ordini e forecast residuo. Non sommare versioni. Il lag indica l’anticipo dello storico in mesi.</p>
   <h3>Prestazioni e costi</h3><p>Velocità in unità/minuto, OEE in decimali, GP e costi in €/unità. Ore = volume / (velocità × OEE × 60). Il costo stima eccesso × costo_eccesso più carenza × costo_urgenza per riga.</p>
   <p>WAPE = somma degli errori assoluti / totale di riferimento. Bias = scarto netto / totale di riferimento. Un trattino indica un denominatore nullo. Per esportare in PDF usa Stampa.</p>

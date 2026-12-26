@@ -464,3 +464,84 @@ test('calendar closures and zero monthly caps are distinguished before dispatch'
   rules.shifts=[];
   assert.deepEqual(Shifts.plan(rows,{},rules).jobs[0].signals,['closed']);
 });
+const packing=(overrides={})=>({item:'A',step:2,label:'Pack',line:'N',run:4,setup:2,wait:2,...overrides});
+function flowFixture(qty=60){
+  const rows=[{...part('A','M',qty),setup:5}],rules=oneDay(rows);
+  rules.shifts.push({...rules.shifts[0],line:'N',crew:'OP-02'});
+  rules.stages=[packing()];
+  return {rows,rules,run:(cfg={})=>Shifts.plan(rows,{service:1,...cfg},rules)};
+}
+test('multi-step groups wait, charge setup, and only count finished units once',()=>{
+  const {run}=flowFixture(20),r=run();
+  assert.equal(r.produced,20);assert.equal(r.margin,40);assert.equal(r.minutes,43);
+  assert.deepEqual(r.tasks.map(t=>[t.step,t.start,t.end,t.margin,t.finished]),[
+    [1,'08:00','08:25',0,false],[2,'08:27','08:45',40,true]]);
+  assert.equal(r.tasks[0].batch,r.tasks[1].batch);assert.equal(r.meetsBound,true);
+  assert.equal(r.workload.reduce((s,d)=>s+d.minutes,0),43);
+});
+test('pipeline comparison improves completed output and never overstates GP',()=>{
+  const {run}=flowFixture(),baseline=run(),r=run({search:true});
+  assert.equal(baseline.produced,30);assert.equal(baseline.meetsBound,false);
+  assert.equal(r.produced,45);assert.equal(r.margin,90);assert.equal(r.tasks.length,18);
+  assert.equal(r.search.missing,30);assert.equal(r.search.improved,true);
+  for(const t of r.tasks.filter(t=>t.finished)){
+    const first=r.tasks.find(u=>u.batch===t.batch&&!u.finished);
+    assert.ok(first.end<t.start);assert.equal(first.qty,t.qty);
+  }
+  assert.equal(r.tasks.reduce((n,t)=>n+t.margin,0),r.margin);
+});
+test('downstream rejection restores first-step setup, crew, tools and line for other jobs',()=>{
+  const {rows,rules,run}=flowFixture(20);
+  rows.push({...part('B','M',25),setup:10});
+  rules.stages=[packing({wait:100})];
+  rules.tools=rows.map(r=>({item:r.articolo,tool:'shared'}));
+  rules.staff=[{crew:'OP-01',maxWork:35,rest:0}];
+  const r=run();assert.equal(r.tasks.length,1);assert.equal(r.tasks[0].id,'B');
+  assert.equal(r.tasks[0].start,'08:00');assert.equal(r.minutes,35);assert.equal(r.produced,25);
+  assert.deepEqual(r.workload.map(d=>d.minutes),[35]);
+  assert.match(r.jobs[0].blocked,/Pack/);assert.ok(r.jobs[0].signals.includes('stage'));
+});
+test('third step may return to a previous line with a fresh setup',()=>{
+  const {rules,run}=flowFixture(10);
+  rules.stages.unshift(packing({step:3,line:'M',label:'Inspect',run:3,setup:4}));
+  const r=run();
+  assert.deepEqual(r.tasks.map(t=>[t.step,t.name,t.setup,t.margin]),[[1,'M',5,0],[2,'N',2,0],[3,'M',4,20]]);
+  rules.stages[0].line='N';assert.equal(run().tasks[2].setup,4);
+  rules.stages[0].wait=100;assert.equal(run().tasks.length,0);
+});
+test('downstream line obeys deadlines, capacity overrides, crew skills, stops and rest',()=>{
+  const {rules,run}=flowFixture(20);
+  rules.shifts[1].days='2026-01-06';
+  rules.windows=[{item:'A',release:'2026-01-05',due:'2026-01-05'}];
+  assert.equal(run().produced,0);
+  rules.windows=[];assert.equal(run().produced,20);
+  assert.equal(run({overrides:{'2026-01 · N':.1}}).produced,5);
+  rules.skills=[{item:'A',crew:'OP-01'}];assert.equal(run().produced,0);
+  rules.shifts[1].crew='OP-01';rules.staff=[{crew:'OP-01',maxWork:60,rest:1440}];
+  assert.equal(run().tasks[1].start,'08:25');
+  rules.stops=[{type:'line',name:'N',date:'2026-01-06',start:'08:25',end:'09:00'}];
+  assert.equal(run().produced,10);
+});
+test('downstream slots spanning midnight are counted only at completion',()=>{
+  const {rules,run}=flowFixture(10);
+  Object.assign(rules.shifts[0],{start:'23:45',end:'24:00'});
+  Object.assign(rules.shifts[1],{days:'2026-01-06',start:'00:00',end:'00:30'});
+  const r=run();assert.equal(r.tasks[0].end,'24:00');assert.equal(r.tasks[1].start,'00:02');
+  assert.equal(r.produced,10);assert.equal(r.tasks[1].date,'2026-01-06');
+});
+test('stage schema disallows gaps, duplicates, zero processing time and invalid wait',()=>{
+  const {rules}=flowFixture();
+  const invalid=stages=>assert.throws(()=>Shifts.validate({...rules,stages}),/stages/);
+  invalid([packing(),packing()]);
+  for(const row of [{step:3},{run:0},{step:1},{label:''},{wait:-1},{setup:1.2},{wait:44641}]){
+    invalid([packing(row)]);
+  }
+  delete rules.stages;assert.deepEqual(Shifts.validate(rules).stages,[]);
+});
+test('optional sequence search compares real changeovers on the same initial mix',()=>{
+  const rows=[part('A','M',30),part('B','M',30)],rules=oneDay(rows);
+  rules.changes=[{from:'A',to:'B',minutes:15}];
+  const plan=Shifts.plan(rows,{search:true,service:1},rules);
+  assert.equal(plan.search.tried,2);assert.equal(plan.search.missing,15);
+  assert.equal(plan.missing,0);assert.equal(plan.tasks[0].id,'B');assert.equal(plan.meetsBound,true);
+});

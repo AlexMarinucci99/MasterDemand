@@ -13,18 +13,19 @@ const Shifts=(()=>{
   }
   function defaults(rows){
     return {shifts:names(rows).map((line,i)=>({line,days:'12345',start:'08:00',end:'16:00',crew:'OP-'+pad(i+1)})),
-      stops:[],tools:[],changes:[],windows:[],skills:[],staff:[]};
+      stops:[],tools:[],changes:[],windows:[],skills:[],staff:[],stages:[]};
   }
   function validate(raw){
     const result={};
     const keys={
       shifts:['line','days','start','end','crew'],stops:['type','name','date','start','end'],
+      stages:['item','step','label','line','run','setup','wait'],
       staff:['crew','maxWork','rest'],windows:['item','release','due'],skills:['item','crew'],
       tools:['item','tool'],changes:['from','to','minutes']
     };
     for(const [kind,fields] of Object.entries(keys)){
-      // Plans made before 0.6 have no restrictions on dates or qualified crews.
-      if((kind==='windows'||kind==='skills'||kind==='staff')&&!Object.hasOwn(raw,kind)){result[kind]=[];continue}
+      // Old calendars have no downstream steps or staffing restrictions.
+      if((kind==='stages'||kind==='windows'||kind==='skills'||kind==='staff')&&!Object.hasOwn(raw,kind)){result[kind]=[];continue}
       if(!Array.isArray(raw?.[kind])||raw[kind].length>500)throw Error(kind+' · max 500');
       const seen=new Set();
       result[kind]=raw[kind].map((record,i)=>{
@@ -32,8 +33,9 @@ const Shifts=(()=>{
         const row={};
         for(const k of fields){
           const v=record?.[k];
-          if(['minutes','maxWork','rest'].includes(k)){
-            if(!Number.isInteger(v)||v<0||v>1440)fail();
+          if(['minutes','maxWork','rest','step','setup','wait','run'].includes(k)){
+            const min=k==='step'?2:k==='run'?1:0,max=k==='step'?9:k==='wait'?44640:1440;
+            if(!Number.isInteger(v)||v<min||v>max)fail();
             row[k]=v;
           }else{
             if(typeof v!=='string'||!v.trim()||v.length>125)fail();
@@ -44,13 +46,16 @@ const Shifts=(()=>{
         if(kind==='shifts'&&!/^[1-7]{1,7}$/.test(row.days)&&!validDate(row.days))fail();
         if(kind==='stops'&&(!validDate(row.date)||!['all','line','crew','tool'].includes(row.type)))fail();
         if(kind==='windows'&&(!validDate(row.release)||!validDate(row.due)||row.release>row.due))fail();
-        const key=kind==='staff'?row.crew:kind==='tools'||kind==='windows'?row.item:
+        const key=kind==='stages'?JSON.stringify([row.item,row.step]):kind==='staff'?row.crew:kind==='tools'||kind==='windows'?row.item:
           kind==='skills'?JSON.stringify([row.item,row.crew]):
           kind==='changes'?JSON.stringify([row.from,row.to]):null;
         if(key!==null&&seen.has(key))fail();
         seen.add(key);
         return row;
       });
+    }
+    for(const {item,step} of result.stages){
+      if(step>2&&!result.stages.some(r=>r.item===item&&r.step===step-1))throw Error('stages · '+item+' · '+(step-1));
     }
     return result;
   }
@@ -78,7 +83,52 @@ const Shifts=(()=>{
   }
   function plan(rows,cfg,raw){
     if(!rows.length||rows.length>100||new Set(rows.map(r=>r.mese)).size!==1)throw Error('1–100 · YYYY-MM');
-    const rules=validate(raw),month=rows[0].mese,slots=calendar(month,rules);
+    const rules=validate(raw),slots=calendar(rows[0].mese,rules);
+    const context={rules,slots};
+    const baseline=dispatch(rows,cfg,context);
+    let best=baseline,tried=1;
+    const original=context.order;
+    // Search on the same initial mix. Compare feasible results, with the
+    // normal schedule as incumbent. Never trade service for margin.
+    const delta=(a,b)=>Math.abs(a-b)<=8*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b))?0:a-b;
+    const score=(a,b)=>delta(a.missing,b.missing)||delta(b.margin,a.margin)||delta(a.delayed,b.delayed)||a.minutes-b.minutes;
+    if(cfg.search&&baseline.delayed){
+      const ids=original.filter(j=>j.plannedLots>0).map(j=>j.id);
+      const seen=new Set([JSON.stringify([ids,false])]);
+      const tryOrder=(order,split=false)=>{
+        const key=JSON.stringify([order,split]);
+        if(seen.has(key)||!best.delayed)return;
+        seen.add(key);
+        const next=dispatch(rows,cfg,context,new Map(order.map((id,i)=>[id,i])),split);
+        tried++;
+        if(score(next,best)<0)best=next;
+      };
+      const size=[...slots.values()].reduce((sum,list)=>sum+list.length,0);
+      if(ids.length<=4&&size<=200){
+        function enumerate(prefix,remaining){
+          if(!remaining.length){tryOrder(prefix);return}
+          for(const id of remaining)enumerate([...prefix,id],remaining.filter(k=>k!==id));
+        }
+        enumerate([],ids);
+      }else{
+        const shortage=new Map(baseline.jobs.map(j=>[j.id,j.missing]));
+        tryOrder(ids.slice().sort((a,b)=>shortage.get(b)-shortage.get(a)));
+        tryOrder(ids.slice().reverse());
+        tryOrder(ids.slice().sort((a,b)=>lookupFamily(a).localeCompare(lookupFamily(b))));
+        function lookupFamily(id){return String(rows.find(x=>x.articolo===id).famiglia)}
+      }
+      // A small flow may benefit from overlapping separate transfer lots
+      // on successive machines. Keep work bounded for interactive use.
+      if(rules.stages.length&&size<=200&&original.reduce((n,j)=>n+j.plannedLots,0)<=60){
+        tryOrder(ids,true);
+        tryOrder(ids.slice().reverse(),true);
+      }
+    }
+    return {...best,search:{tried,improved:best!==baseline,missing:baseline.missing,margin:baseline.margin},
+      meetsBound:context.mix.optimal&&best.delayed===0};
+  }
+  function dispatch(rows,cfg,context,ranks,split=false){
+    const {rules,slots}=context,month=rows[0].mese;
     const busy=new Map(),lookup=new Map(rows.map(r=>[r.articolo,r]));
     const limits=new Map(rules.windows.map(w=>[w.item,w]));
     const certified=new Map();
@@ -106,7 +156,13 @@ const Shifts=(()=>{
       grid(s.type,s.type==='all'?'':s.name).fill(1,offset+minutes(s.start),offset+minutes(s.end));
     }
     const overrides={...cfg.overrides},lines=new Map();
-    for(const name of names(rows)){
+    const flows=new Map(),resources=new Set(names(rows));
+    for(const stage of rules.stages.filter(s=>lookup.has(s.item)).sort((a,b)=>a.step-b.step)){
+      resources.add(stage.line);
+      if(!flows.has(stage.item))flows.set(stage.item,[]);
+      flows.get(stage.item).push(stage);
+    }
+    for(const name of resources){
       const key=month+' · '+name,limit=Math.floor(math.lotRatio((overrides[key]??cfg.hours??40)*60));
       const machine=grid('line',name),windows=slots.get(name)||[];
       let open=0;
@@ -118,7 +174,7 @@ const Shifts=(()=>{
       overrides[key]=capacity/60;
       lines.set(name,{name,windows,machine,capacity,open,used:0,last:0,previous:null});
     }
-    const mix=(ops??Operations).batches(rows,{...cfg,overrides});
+    const mix=context.mix??=(ops??Operations).batches(rows,{...cfg,overrides});
     const tasks=[],totals=new Map(mix.jobs.map(j=>[j.id,{...j,planned:j.qty,qty:0,
       plannedLots:Math.round(j.qty/j.lot),done:0,recovered:0,due:limits.get(j.id)?.due??'',signals:new Set()}]));
     const byItem=new Map();
@@ -137,15 +193,19 @@ const Shifts=(()=>{
     const jobsInOrder=[...totals.values()].sort((a,b)=>
       Number(b.floor>0)-Number(a.floor>0)||(a.due||'9999-12-31').localeCompare(b.due||'9999-12-31')||
       b.gp-a.gp||a.id.localeCompare(b.id));
-    function place(job,route,count,recovery){
+    if(ranks)jobsInOrder.sort((a,b)=>(ranks.get(a.id)??Infinity)-(ranks.get(b.id)??Infinity));
+    else context.order=jobsInOrder;
+    // A transfer batch moves to the next step only after every lot in it
+    // has finished the previous one. Book late operations on the same ledger.
+    function reserve(job,route,count,recovery,earliest,step,label,finished,batch,undo){
       const {id,name,lot,rate}=route,row=lookup.get(id),line=lines.get(name);
       const tool=tools.get(id),equipment=tool?grid('tool',tool):null;
       const window=limits.get(id),qualified=certified.get(id),signals=job.signals;
-      let left=Math.min(count,job.plannedLots-job.done);
-      if(!left)return;
+      let left=count;
       if(!line.open)signals.add('closed');
       for(const w of line.windows){
         if(left===0||line.used>=line.capacity)break;
+        if(w.end<=earliest)continue;
         if(window&&(w.date<window.release||w.date>window.due)){signals.add('dates');continue}
         if(qualified&&!qualified.has(w.crew)){signals.add('skill');continue}
         const day=Math.floor(w.start/1440),rule=staff.get(w.crew);
@@ -162,7 +222,7 @@ const Shifts=(()=>{
           if(equipment?.[i]){signals.add('tool');return true}
           return false;
         };
-        let t=Math.max(line.last,first);
+        let t=Math.max(line.last,first,earliest);
         while(t<last&&left>0&&line.used<line.capacity){
           const allowance=rule?rule.maxWork-ledger.used:Infinity;
           if(allowance<=0){signals.add('work');break}
@@ -170,8 +230,8 @@ const Shifts=(()=>{
           const begin=t;
           while(t<last&&!blocked(t))t++;
           if(begin===t)break;
-          const same=line.previous?.articolo===id;
-          const change=!line.previous||same?0:changes.get(JSON.stringify([line.previous.famiglia,row.famiglia]))??0;
+          const same=line.previous?.articolo===id&&line.previous.step===step;
+          const change=!line.previous||line.previous.articolo===id?0:changes.get(JSON.stringify([line.previous.famiglia,row.famiglia]))??0;
           const setup=same?0:route.setup;
           if(allowance<t-begin)signals.add('work');
           const available=Math.min(t-begin,line.capacity-line.used,allowance);
@@ -180,16 +240,85 @@ const Shifts=(()=>{
           const qty=units*lot,duration=Math.max(1,Math.ceil(math.lotRatio(setup+change+qty/rate)));
           if(duration>available){signals.add('length');continue}
           const end=begin+duration;
+          if(undo){
+            const {last,used,previous}=line,prior={...ledger};
+            undo.push(()=>{
+              crew.fill(0,begin,end);equipment?.fill(0,begin,end);
+              Object.assign(ledger,prior);Object.assign(line,{last,used,previous});
+              tasks.pop();
+            });
+          }
           crew.fill(1,begin,end);equipment?.fill(1,begin,end);
           ledger.used+=duration;ledger.first=Math.min(ledger.first,begin);ledger.last=Math.max(ledger.last,end);
-          line.last=end;line.used+=duration;line.previous=row;
-          left-=units;job.done+=units;
-          job.qty=job.done*lot;
+          line.last=end;line.used+=duration;line.previous={articolo:id,famiglia:row.famiglia,step};
+          left-=units;
           tasks.push({date:w.date,name,id,crew:w.crew,tool:tool||'',start:clock(begin%1440),
-            end:clock(end%1440||1440),setup,change,minutes:duration,lots:units,qty,margin:qty*row.gp,recovery});
+            end:clock(end%1440||1440),setup,change,minutes:duration,lots:units,qty,margin:finished?qty*row.gp:0,recovery,step,label,finished,batch});
         }
       }
       if(left&&line.used>=line.capacity)signals.add('capacity');
+      return count-left;
+    }
+    let batchNumber=0;
+    function place(job,route,count,recovery){
+      const target=Math.min(count,job.plannedLots-job.done);
+      if(!target)return;
+      if(split&&flows.has(job.id)&&target>1){
+        for(let i=0;i<target;i++){
+          const prior=job.done;
+          place(job,route,1,recovery);
+          if(job.done===prior)break;
+        }
+        return;
+      }
+      const stages=flows.get(job.id),batch=++batchNumber;
+      const complete=n=>{job.done+=n;job.qty=job.done*job.lot};
+      if(!stages){
+        complete(reserve(job,route,target,recovery,0,1,'',true,batch,null));
+        return;
+      }
+      const chain=[route,...stages.map(s=>({id:job.id,name:s.line,lot:job.lot,rate:job.lot/s.run,setup:s.setup}))];
+      // Failed experiments roll back only the ranges they reserved. Keep
+      // earlier orders, stops, tool occupancy, changeovers and rest intact.
+      function attempt(n,commit){
+        const undo=[];
+        let earliest=0,ok=true;
+        for(let i=0;i<chain.length;i++){
+          const op=chain[i],stage=stages[i-1];
+          const booked=reserve(job,op,n,recovery,earliest+(stage?.wait??0),
+            i+1,stage?.label??'',i===chain.length-1,batch,undo);
+          if(booked!==n){
+            if(stage){
+              job.signals.add('stage');
+              job.blockedStep=Math.max(job.blockedStep||0,stage.step);
+            }
+            ok=false;break;
+          }
+          earliest=lines.get(op.name).last;
+        }
+        if(ok&&commit)complete(n);
+        else for(let i=undo.length-1;i>=0;i--)undo[i]();
+        return ok;
+      }
+      // Never try more lots than even the fastest downstream schedule
+      // could fit. Search smaller complete batches when the full one fails.
+      let upper=target;
+      for(const s of stages){
+        const line=lines.get(s.line),bound=Math.floor((line.capacity-line.used)/s.run);
+        if(bound<target){
+          job.signals.add('stage');job.signals.add(line.open?'capacity':'closed');
+          job.blockedStep=Math.max(job.blockedStep||0,s.step);
+        }
+        upper=Math.min(upper,bound);
+      }
+      if(!upper||attempt(upper,true))return;
+      let low=0,high=upper;
+      while(high-low>1){
+        const n=Math.floor((low+high)/2);
+        if(attempt(n,false))low=n;
+        else high=n;
+      }
+      if(low)attempt(low,true);
     }
     for(const j of jobsInOrder){
       const routes=byItem.get(j.id);
@@ -224,7 +353,8 @@ const Shifts=(()=>{
         else flags.add('mix');
       }
       if(delayed)for(const signal of j.signals)flags.add(signal);
-      return {...j,missing,delayed,recovered,signals:[...flags]};
+      const blocked=delayed?flows.get(j.id)?.find(s=>s.step===j.blockedStep):null;
+      return {...j,missing,delayed,recovered,blocked:blocked?blocked.step+' · '+blocked.label+' · '+blocked.line:'',signals:[...flags]};
     });
     const sum=key=>jobs.reduce((s,j)=>s+j[key],0);
     const usage=[...lines.values()].map(({name,open,capacity,used})=>({name,open,capacity,used}));

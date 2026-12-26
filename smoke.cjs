@@ -189,3 +189,30 @@ test('blocked crew yields a downloadable item ledger, with no ERP quantities',()
   assert.match(run("let exported;save=(n,s)=>{exported=s};$('gapCSV').onclick();exported"),/Limite giornaliero/);
   assert.match(run("$('root').innerHTML"),/id="erpOut" disabled/);
 });
+test('multi-step CSV traces batches, ERP exports only finished units, search persists',()=>{
+  const run=setup();
+  run(`data=[{...data[0],articolo:'P',macchina:'M',alt_macchina:undefined,alt_velocita:undefined,alt_oee:undefined,alt_setup:undefined,velocita:1,oee:1,
+    ordini:60,finale:60,lotto:5,setup:5,gp:2}];page=8;service=100;render();
+    const flow=calendars[mixMonth]=monthRules(mixMonth);
+    flow.shifts[0].days=mixMonth+'-05';flow.shifts[0].end='09:00';
+    flow.shifts.push({...flow.shifts[0],line:'N',crew:'G'});
+    flow.stages=[{item:'P',step:2,label:'<Pack>',line:'N',run:4,wait:2,setup:2}];render();
+    $('searchOrder').onchange({target:{checked:true}});let content;save=(n,s)=>{content=s}`);
+  assert.match(run("$('root').innerHTML"),/&lt;Pack&gt;/);
+  assert.match(run("$('flowCSV').onclick();content"),/Unità finite/);
+  assert.equal(run("content.split('\\r\\n').length"),10);
+  assert.equal(run("$('erpOut').onclick();$('proposal').onclick();JSON.parse(content).rows[0].quantita"),45);
+  assert.doesNotMatch(run('content'),/Pack|crew|step/i);
+  assert.equal(run("const backup=JSON.parse(JSON.stringify(snapshot()));searchOrder=false;restoreState(backup);searchOrder"),true);
+  assert.equal(run("calendars[mixMonth].stages[0].label"),'<Pack>');
+});
+test('demo builds a complete three-step route without altering imported quantities',()=>{
+  const run=setup();
+  const old=run("page=8;render();JSON.stringify(data)");
+  assert.match(run("$('tryFlow').onclick();$('root').innerHTML"),/Gruppi multifase completati/);
+  assert.equal(run("JSON.stringify(data)"),old);
+  assert.equal(run("shiftResult.tasks.some(t=>t.step===3&&t.finished)"),true);
+  assert.equal(run("shiftResult.tasks.filter(t=>t.finished).reduce((s,t)=>s+t.qty,0)"),run('shiftResult.produced'));
+  assert.equal(run("const c=calendars[mixMonth];exampleFlow();c===calendars[mixMonth]"),true);
+  assert.match(run("en=true;render();$('root').innerHTML"),/Completed multi-step groups/);
+});

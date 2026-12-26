@@ -1,13 +1,13 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.6.0**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.7.0**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.6.0
+## Versione 0.7.0
 
 ### Turni di produzione
 
@@ -22,12 +22,30 @@ Open `index.html` in a modern browser. No installation, account, API key, server
 
 - In **Date per articolo** indica primo e ultimo giorno utile, inclusi, nello stesso mese. La scadenza si applica alla produzione. Non include transito o tempi di spedizione. Una regola per articolo.
 - In **Squadre abilitate** inserisci una riga per ciascun abbinamento valido. Un articolo senza regole è aperto a tutte le squadre. Per un singolo operatore usa un codice anonimo dedicato. La copia da un altro mese esclude date e fermi. Ricontrolla i codici squadra dopo la copia.
-- In **Limiti per squadra** imposta i minuti massimi giornalieri, inclusi setup e cambi. Zero minuti di lavoro blocca la squadra. Il riposo minimo, in minuti, si misura tra la fine dell’ultima lavorazione e l’inizio della prima del giorno seguente. Zero disattiva il vincolo. Il conteggio vale solo tra giornate consecutive dello stesso mese. Nessuna verifica di pause di legge, settimane, confini tra mesi o precedenze tra fasi. Il calendario richiede convalida umana.
+- In **Limiti per squadra** imposta i minuti massimi giornalieri, inclusi setup e cambi. Zero minuti di lavoro blocca la squadra. Il riposo minimo, in minuti, si misura tra la fine dell’ultima lavorazione e l’inizio della prima del giorno seguente. Zero disattiva il vincolo. Il conteggio vale solo tra giornate consecutive dello stesso mese. Nessuna verifica di pause di legge, settimane o confini tra mesi. Il calendario richiede convalida umana.
 - **Recupera lotti sulle linee disponibili** è attivo anche aprendo un piano precedente. Disattivalo per confrontare il primo passaggio. Il secondo cerca lotti interi ancora esclusi dal calendario, prima per i minimi e poi per le quantità residue. Usa la coda libera di ogni linea ammessa, rispettando setup e cambi, senza spostare prenotazioni o superare il mix per articolo. Il recupero non ricalcola il mix né garantisce l’ottimo.
 - **Scoperti e recuperi** mostra le quantità e i vincoli incontrati. Più vincoli possono concorrere. **Carico squadre** mostra lavoro e riposo. Le tabelle mostrano al massimo 500 righe, i CSV in chiaro includono tutte le righe del mese filtrato. **Solo giorno scelto** restringe la tabella delle lavorazioni. I KPI, i CSV e la proposta ERP restano mensili.
-- Per condividere i nuovi vincoli usa la versione 0.6.0 o successiva su tutti i dispositivi. Le versioni precedenti possono ignorare le nuove regole durante il salvataggio.
+- Per condividere i nuovi vincoli usa la versione 0.7.0 o successiva su tutti i dispositivi. Le versioni precedenti possono ignorare le nuove regole durante il salvataggio.
 
-**Quick start in English.** Choose EN, then Shifts → Edit calendar. Use weekdays 1–7 or a date, set crew and shared tool IDs, downtime and directional changeovers. Adjust the monthly cap under Capacity. Optionally set item dates, eligible crews, daily work limits and rest across consecutive days in the month. Compare unmet orders before and after whole-lot recovery. The day filter affects the runs table only. CSV and ERP results cover the filtered month. Save an encrypted plan to keep rules. CSV includes crew IDs. Prepare for ERP exports positive scheduled quantities only. The optional Python writer below requires a trusted configuration, review and manual approval. Shared roles and merge are available through the desktop service only.
+### Cicli multifase
+
+Per un esempio apri **Turni → Prova esempio multifase** nella demo con calendario standard. Il primo articolo pianificato passa anche dal controllo e dall’imballaggio. Apri **Gruppi multifase completati** per controllare i tempi. Da **Modifica calendario → Ripristina esempio** puoi tornare al calendario standard del mese.
+
+1. Per i tuoi dati apri **Modifica calendario → Cicli multifase**. Il file di domanda definisce già la fase 1, con eventuale linea alternativa. Aggiungi le fasi da 2 a 9, consecutive e distinte per articolo. Ogni fase ha un nome e una linea. Puoi usare la stessa linea più volte. Per una linea nuova inserisci anche un turno con lo stesso codice e una squadra. **Capacità** permette di personalizzarne il tetto mensile.
+2. Specifica i minuti effettivi per lotto (1–1.440), quelli di setup (0–1.440) e l’attesa minima (0–44.640). Il moltiplicatore OEE modifica la fase 1. I tempi successivi sono già effettivi. L’attesa decorre dalla fine del gruppo nella fase precedente e non occupa risorse. Le finestre per articolo, le abilitazioni e l’attrezzatura condivisa valgono per ogni fase.
+3. Il mix iniziale calcola solo la prima fase. In **Turni** il programma tenta il gruppo intero, poi gruppi più piccoli. La fase seguente può partire solo dopo il completamento di tutti i lotti del gruppo e l’attesa. Se manca spazio per completare il ciclo, il tentativo libera le prenotazioni provvisorie. Il ritorno a una fase diversa richiede il relativo setup. I cambi famiglia restano aggiuntivi.
+4. Il CSV delle lavorazioni collega le righe con **Gruppo**. Il numero identifica un gruppo all’interno del calcolo corrente e può cambiare dopo un ricalcolo. Somma **Unità finite** per ottenere il prodotto finito. **Unità in fase** si ripete lungo il ciclo. Il GP è attribuito solo alla fase finale. Le ore sommano tutte le lavorazioni, anche quando si svolgono in parallelo su linee diverse. **Prepara per ERP** esporta solo i totali finiti per articolo.
+5. Il flusso è seriale, senza scarti o variazioni di quantità fra fasi. Non sono modellati semilavorati iniziali, distinta base, rami paralleli da ricongiungere, tempi di spedizione e lavorazioni che si estendono al mese seguente. La vista **Capacità** e **Mix linee** descrivono la fase primaria. Usa **Turni** per valutare il ciclo completo.
+
+### Confronto delle sequenze
+
+**Confronta sequenze e piccoli lotti** è facoltativo e mantiene il mix di partenza. Se restano lotti fuori turno, prova ordini diversi tra articoli. Fino a 4 articoli pianificati e 200 intervalli di turno nel calendario mensile esplora le permutazioni, arrestandosi se tutti i lotti trovano posto. Per gli altri casi prova prima gli scoperti maggiori, l’ordine inverso e il raggruppamento per famiglia. Nei cicli fino a 60 lotti complessivi e 200 intervalli prova anche gruppi da un singolo lotto, così una fase può partire mentre la linea precedente prepara il gruppo successivo.
+
+Il confronto minimizza il minimo scoperto totale, poi massimizza il GP, poi riduce quantità fuori turno e minuti di lavoro. Può cambiare la distribuzione degli scoperti fra articoli. Controlla le singole righe. Le quantità **prima/dopo il recupero** si riferiscono alla sequenza scelta. Il confronto delle sequenze usa invece il piano standard con la stessa impostazione di recupero.
+
+Quando un mix calcolato esaustivamente entra per intero in calendario, il programma segnala il raggiungimento del limite per minimo e GP del mix. Negli altri casi il risultato è euristico. L’esplorazione di ordini diversi non dimostra l’ottimo globale dei calendari o dei tempi di completamento.
+
+**Quick start in English.** Choose EN, then Shifts → Try multi-step example on sample data. In Edit calendar → Multi-step routes add consecutive steps starting at 2, with a staffed line, actual minutes per lot, setup and minimum wait. Finished units and GP count only at the last step. Compare sequences and small batches to test alternative priorities. Use weekdays 1–7 or a date, set crew and shared tool IDs, downtime and directional changeovers. Adjust the monthly cap under Capacity. Optionally set item dates, eligible crews, daily work limits and rest across consecutive days in the month. Compare unmet orders before and after whole-lot recovery. The day filter affects the runs table only. CSV and ERP results cover the filtered month. Save an encrypted plan to keep rules. CSV includes crew IDs. Prepare for ERP exports positive scheduled quantities only. The optional Python writer below requires a trusted configuration, review and manual approval. Shared roles and merge are available through the desktop service only.
 
 Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Le chiavi dei file di scambio rimangono stabili. Alcuni messaggi tecnici e gli strumenti da terminale usano l’inglese.
 
@@ -156,7 +174,7 @@ Per ogni riga sia F il piano scelto dopo l’eventuale variazione e A il riferim
 
 ## Sviluppo
 
-Per i test completi usa `node --test test.js smoke.cjs` e `python3 -B -m unittest discover` nella cartella estratta. Con `node benchmark.cjs` misuri su dati sintetici i calcoli senza layout del browser. Vedi anche [il passaggio di consegne](HANDOFF.md).
+I test di integrazione in `test_integrations.py` usano solo server HTTP temporanei su loopback e valori sintetici. Verificano anteprima, annullamento, aggiornamento condizionato e rifiuto della revisione obsoleta, oltre al percorso dei modelli locali attraverso il servizio desktop. TLS, autorizzazioni SAP reali e inferenza di un modello installato richiedono un ambiente di prova dedicato.\n\nPer i test completi usa `node --test test.js smoke.cjs` e `python3 -B -m unittest discover` nella cartella estratta. Con `node benchmark.cjs` misuri su dati sintetici i calcoli senza layout del browser. Vedi anche [il passaggio di consegne](HANDOFF.md).
 
 `planning.js` contiene simulazioni, previsioni e controlli, `core.js` validazione e KPI, `shared.js` le utility locali, `app.js` l’interfaccia. Con Node 24 esegui `node test.js` e `node smoke.cjs`. Il secondo usa un DOM simulato. Per la verifica manuale importa il CSV, prova un duplicato, controlla il download e apri una stampa anche da mobile. La sessione vive in memoria e si azzera al ricaricamento.
 

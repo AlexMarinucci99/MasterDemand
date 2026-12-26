@@ -1,25 +1,25 @@
 'use strict';
 const prefix='MasterDemand:'+self.registration.scope+':';
-const cacheName=prefix+'0.6.0';
+const cacheName=prefix+'0.7.0';
 const files=[
   "index.html",
-  "icon-512.png?v=0.6.0",
-  "manifest.webmanifest?v=0.6.0",
-  "icon-192.png?v=0.6.0",
-  "icon.svg?v=0.6.0",
-  "style.css?v=0.6.0",
-  "shared.js?v=0.6.0",
-  "core.js?v=0.6.0",
-  "planning.js?v=0.6.0",
-  "vault.js?v=0.6.0",
-  "operations.js?v=0.6.0",
-  "workspace.js?v=0.6.0",
-  "platform.js?v=0.6.0",
-  "language.js?v=0.6.0",
-  "shifts.js?v=0.6.0",
-  "shift-ui.js?v=0.6.0",
-  "merge.js?v=0.6.0",
-  "app.js?v=0.6.0"
+  "icon-512.png?v=0.7.0",
+  "manifest.webmanifest?v=0.7.0",
+  "icon-192.png?v=0.7.0",
+  "icon.svg?v=0.7.0",
+  "style.css?v=0.7.0",
+  "shared.js?v=0.7.0",
+  "core.js?v=0.7.0",
+  "planning.js?v=0.7.0",
+  "vault.js?v=0.7.0",
+  "operations.js?v=0.7.0",
+  "workspace.js?v=0.7.0",
+  "platform.js?v=0.7.0",
+  "language.js?v=0.7.0",
+  "shifts.js?v=0.7.0",
+  "shift-ui.js?v=0.7.0",
+  "merge.js?v=0.7.0",
+  "app.js?v=0.7.0"
 ];
 const path=name=>new URL(name,self.registration.scope).href;
 const urls=new Set(files.map(path));

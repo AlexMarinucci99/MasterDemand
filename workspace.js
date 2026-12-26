@@ -63,10 +63,11 @@ function mixExport(){
   })];
 }
 function snapshot(){
-  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters,lotMode,mixMonth,calendars,recoverLots};
+  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters,lotMode,mixMonth,calendars,recoverLots,searchOrder};
 }
 function restoreState(state){
   if(state?.format!=='MasterDemand/session-1')throw Error('Formato non valido');
+  if(Object.hasOwn(state,'searchOrder')&&typeof state.searchOrder!=='boolean')throw Error('searchOrder');
   if(Object.hasOwn(state,'recoverLots')&&typeof state.recoverLots!=='boolean')throw Error('recoverLots');
   const next=Operations.records(state.data),calendar=checkedCalendars(state.calendars);
   function clean(x){
@@ -81,7 +82,7 @@ function restoreState(state){
   if(!Object.keys(thresholds).every(k=>Number.isFinite(state.thresholds[k])&&state.thresholds[k]>=0&&state.thresholds[k]<=(k==='oee'?1:5)))throw Error('Soglie non valide');
   const currentFilters=Object.fromEntries(Object.keys(filters).map(k=>[k,String(state.filters[k]??'')]));
   if(!confirm(L('Sostituire il piano in memoria?','Replace current plan?')))return false;
-  forgetSync();calendars=calendar;recoverLots=state.recoverLots!==false;data=next;source=String(state.source);scenarios=saved;
+  forgetSync();calendars=calendar;recoverLots=state.recoverLots!==false;searchOrder=state.searchOrder===true;data=next;source=String(state.source);scenarios=saved;
   ({plan,reference,factor,hours,overrides}=cfg);service=Math.round(cfg.service*100);efficiency=Math.round(cfg.efficiency*100);
   horizon=[1,3,6,12].includes(state.horizon)?state.horizon:3;
   for(const k of Object.keys(thresholds))thresholds[k]=state.thresholds[k];

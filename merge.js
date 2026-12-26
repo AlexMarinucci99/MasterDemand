@@ -42,6 +42,7 @@ function mergePlans(base,local,remote,choices={}){
   const cfg=mapFields('cfg',sources.map(({cfg:{overrides,...rest}})=>rest));
   cfg.overrides=mapFields('hours',sources.map(s=>s.cfg.overrides));
   const result={...local,data,scenarios,cfg,calendars:mapFields('calendar',sources.map(s=>s.calendars)),
+    searchOrder:join('searchOrder',...sources.map(s=>s.searchOrder===true)),
     recoverLots:join('recoverLots',...sources.map(s=>s.recoverLots!==false)),
     thresholds:mapFields('thresholds',sources.map(s=>s.thresholds))};
   return {result,conflicts};
