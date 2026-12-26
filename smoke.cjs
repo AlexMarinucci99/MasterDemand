@@ -20,7 +20,7 @@ function setup(){
   const document={getElementById:id=>nodes.get(id),querySelectorAll:()=>[]};
   const ctx=vm.createContext({document,scrollTo(){},confirm(){return true},setTimeout(){},clearTimeout(){}});
   const run=s=>vm.runInContext(s,ctx);
-  for(const [,path] of read('index.html').matchAll(/script defer src="(.+?)"/g))run(read(path));
+  for(const [,path] of read('index.html').matchAll(/script defer src="(.+?)"/g))run(read(path.split('?')[0]));
   return run;
 }
 test('navigation, demo and help',()=>{
@@ -47,4 +47,13 @@ test('print report escapes filenames and machine labels',()=>{
   const run=setup();
   const result=run("let output;save=(n,s)=>{output=s};source='<script>';downloadBoard([{...data[0],macchina:'<svg>'}]);output");
   assert.doesNotMatch(result,/<script>|<svg>/);assert.match(result,/&lt;script&gt;/);
+});
+
+test('all scripts and styles match the displayed release',()=>{
+  const html=read('index.html');
+  const version=html.match(/v(\d+\.\d+\.\d+) /)[1];
+  for(const [,asset] of html.matchAll(/(?:src|href)="([^"]+)"/g)){
+    assert.equal(asset.split('?v=')[1],version);
+    assert.ok(read(asset.split('?')[0]).length);
+  }
 });
