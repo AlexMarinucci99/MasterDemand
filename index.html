@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>MasterDemand · Pianificazione industriale</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="shared.js"></script>
+<script defer src="core.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body class="demand">
+<header><div class="bar">
+<div class="brand"><div class="logo"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 19V9l6 5 5-10 7 6v9M3 19h18"/></svg></div><span>Master<b>Demand</b></span></div>
+<nav id="tabs" aria-label="Sezioni"></nav>
+<div class="actions"><span class="tag">● &nbsp; Locale</span><button id="guide">Guida</button><button class="primary" id="pick">↑ &nbsp;Importa</button></div>
+</div></header>
+<main id="root"></main>
+<footer class="row"><span>MasterDemand &nbsp; / &nbsp; v0.1.0 &nbsp; · &nbsp; MIT</span><span>Nessun dato inviato a servizi esterni</span></footer>
+<input hidden id="files" type="file">
+<dialog id="box"></dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>
