@@ -1,4 +1,4 @@
-# MasterDemand · 0.5.0 · Passaggio tecnico
+# MasterDemand · 0.6.0 · Passaggio tecnico
 
 Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. Sorgenti e soli esempi sintetici. Il README descrive installazione, formato e limiti.
 
@@ -9,6 +9,8 @@ Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. 
 `operations.js` calcola le scorte, accetta OData e alloca il mix continuo. `workspace.js` gestisce le nuove viste, la diagnostica e il ripristino con rivalidazione. `planning.js` mantiene la simulazione discreta separata e verifica l’ultimo mese su dati esclusi dalla scelta. `erp.py` legge gli export. `erp_write.py` gestisce revisione e aggiornamenti facoltativi da terminale. I test usano un trasporto simulato. Non lanciare aggiornamenti su un ERP reale durante i test.
 
 La demo di 12 articoli su dicembre 2026 produce WAPE circa 16,00% con selezione automatica e 12,41% con valore precedente. Non ottimizzare sulla demo. Per validare usa periodi futuri segregati e dati autorizzati. `shifts.js` ricalcola il mix mensile, poi riserva minuti interi su macchina, squadra e attrezzatura. `shift-ui.js` gestisce calendari, grafico e proposta ERP. La simulazione non garantisce l’ottimo globale. Verificare regole reali, turni notturni, competenze e precedenze prima di un uso operativo.
+
+`Shifts.validate` normalizza i calendari precedenti con `windows`, `skills` e `staff` vuoti. `recoverLots` fa parte dello snapshot e dell’unione tra versioni. Il secondo passaggio preserva i turni iniziali e cerca solo i lotti residui dello stesso mix. I vincoli di riposo sono verificati in entrambe le direzioni perché una linea può essere pianificata prima di una lavorazione cronologicamente precedente su un’altra. I casi in `test.js` coprono i due ordini e il recupero su una linea alternativa con setup, con e senza risorse condivise. `smoke.cjs` verifica l’ambito mensile degli export e la persistenza dell’opzione. Non utilizzare client precedenti per risalvare questi piani.
 
 `Operations.batches` confronta sette regole di assegnazione e completa la ricerca esaustiva nei casi piccoli. `mixExport` mantiene il deficit una sola volta per articolo. Le versioni precedenti del piano sono accettate senza `lotMode` o `mixMonth`. I test confrontano il risultato con un’enumerazione indipendente e verificano l’assenza di sovrapposizioni.
 

@@ -1,13 +1,13 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.5.0**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.6.0**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.5.0
+## Versione 0.6.0
 
 ### Turni di produzione
 
@@ -15,10 +15,19 @@ Open `index.html` in a modern browser. No installation, account, API key, server
 2. In **Modifica calendario**, usa i numeri da 1 (lunedì) a 7 (domenica) oppure una data nel mese. Spezza i turni notturni alle 24:00 e ricrea la parte successiva dalle 00:00 nel giorno corretto. Evita sovrapposizioni sulla stessa linea. Il calendario usa minuti di orologio locale, senza correzioni per l’ora legale. Puoi copiare le regole compatibili di un altro mese. Le eccezioni datate restano escluse dalla copia.
 3. Ripeti lo stesso codice operatore o squadra sulle linee che condividono il personale. Ogni codice indica una singola risorsa indivisibile, con corrispondenza esatta. Usa codici anonimi. Imposta chiusure, manutenzione, assenze o indisponibilità indicando l’intervallo. Collega facoltativamente un’attrezzatura esclusiva a ciascun articolo. Per passare da una famiglia a un’altra imposta i minuti aggiuntivi per ciascuna direzione.
 4. Applica e verifica il grafico per giorno e la tabella cronologica del mese. **Minimo scoperto** misura la quota degli ordini ancora scoperta. **Fuori turno** misura lo scarto tra mix ricalcolato e produzione inserita in calendario. I due valori possono sovrapporsi. Il CSV in chiaro include anche i codici delle squadre. Salva il piano cifrato per conservare i calendari.
-5. Il mix a lotti viene ricalcolato sulle ore aperte, limitate dal tetto mensile. Il programma assegna per primi gli articoli con minimo positivo, poi considera il GP unitario decrescente. Riserva setup, cambio e produzione per minuti interi arrotondati in eccesso. Si interrompe solo tra lotti. La ripresa dello stesso articolo sulla stessa linea dopo una pausa conserva l’attrezzaggio. Le linee partono senza famiglia precedente ogni mese. Il piano è euristico e non riassegna automaticamente le quantità escluse. Mancano precedenze tra fasi, qualifiche individuali e vincoli di riposo. Non usare per certificare i turni del personale.
+5. Il mix a lotti viene ricalcolato sulle ore aperte, limitate dal tetto mensile. Il programma assegna per primi gli articoli con minimo positivo, poi la scadenza esplicita più vicina e infine il GP unitario decrescente. Riserva setup, cambio e produzione per minuti interi arrotondati in eccesso. Si interrompe solo tra lotti. La ripresa dello stesso articolo sulla stessa linea dopo una pausa conserva l’attrezzaggio. Le linee partono senza famiglia precedente ogni mese. Il piano è euristico. Le ore residue per linea possono essere inutilizzabili per vincoli di personale, attrezzature o durata dei lotti.
 6. Simulazione fino a 100 articoli visibili nello stesso mese. I filtri assegnano l’intera capacità alle sole righe visibili. L’editor considera tutto il mese, fino a 500 articoli e linee, 500 righe per tipo e 120 calendari per piano. Un salvataggio precedente senza calendari usa l’esempio.
 
-**Quick start in English.** Choose EN, then Shifts → Edit calendar. Use weekdays 1–7 or a date, set crew and shared tool IDs, downtime and directional changeovers. Adjust the monthly cap under Capacity. Check the daily chart and unmet quantities. Save an encrypted plan to keep rules. CSV includes crew IDs. Prepare for ERP exports positive scheduled quantities only. The optional Python writer below requires a trusted configuration, review and manual approval. Shared roles and merge are available through the desktop service only.
+### Scadenze e recupero
+
+- In **Date per articolo** indica primo e ultimo giorno utile, inclusi, nello stesso mese. La scadenza si applica alla produzione. Non include transito o tempi di spedizione. Una regola per articolo.
+- In **Squadre abilitate** inserisci una riga per ciascun abbinamento valido. Un articolo senza regole è aperto a tutte le squadre. Per un singolo operatore usa un codice anonimo dedicato. La copia da un altro mese esclude date e fermi. Ricontrolla i codici squadra dopo la copia.
+- In **Limiti per squadra** imposta i minuti massimi giornalieri, inclusi setup e cambi. Zero minuti di lavoro blocca la squadra. Il riposo minimo, in minuti, si misura tra la fine dell’ultima lavorazione e l’inizio della prima del giorno seguente. Zero disattiva il vincolo. Il conteggio vale solo tra giornate consecutive dello stesso mese. Nessuna verifica di pause di legge, settimane, confini tra mesi o precedenze tra fasi. Il calendario richiede convalida umana.
+- **Recupera lotti sulle linee disponibili** è attivo anche aprendo un piano precedente. Disattivalo per confrontare il primo passaggio. Il secondo cerca lotti interi ancora esclusi dal calendario, prima per i minimi e poi per le quantità residue. Usa la coda libera di ogni linea ammessa, rispettando setup e cambi, senza spostare prenotazioni o superare il mix per articolo. Il recupero non ricalcola il mix né garantisce l’ottimo.
+- **Scoperti e recuperi** mostra le quantità e i vincoli incontrati. Più vincoli possono concorrere. **Carico squadre** mostra lavoro e riposo. Le tabelle mostrano al massimo 500 righe, i CSV in chiaro includono tutte le righe del mese filtrato. **Solo giorno scelto** restringe la tabella delle lavorazioni. I KPI, i CSV e la proposta ERP restano mensili.
+- Per condividere i nuovi vincoli usa la versione 0.6.0 o successiva su tutti i dispositivi. Le versioni precedenti possono ignorare le nuove regole durante il salvataggio.
+
+**Quick start in English.** Choose EN, then Shifts → Edit calendar. Use weekdays 1–7 or a date, set crew and shared tool IDs, downtime and directional changeovers. Adjust the monthly cap under Capacity. Optionally set item dates, eligible crews, daily work limits and rest across consecutive days in the month. Compare unmet orders before and after whole-lot recovery. The day filter affects the runs table only. CSV and ERP results cover the filtered month. Save an encrypted plan to keep rules. CSV includes crew IDs. Prepare for ERP exports positive scheduled quantities only. The optional Python writer below requires a trusted configuration, review and manual approval. Shared roles and merge are available through the desktop service only.
 
 Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Le chiavi dei file di scambio rimangono stabili. Alcuni messaggi tecnici e gli strumenti da terminale usano l’inglese.
 

@@ -170,3 +170,22 @@ test('English shift controls and localized warning, no rewriting of item identif
   assert.match(view,/Costo/);
   assert.equal(run("message('Riga 3 • articolo già presente nel mese')"),'Row 3 • duplicate item for month');
 });
+test('daily scope narrows the visible runs, preserving monthly CSV and crew minutes',()=>{
+  const run=setup();
+  run("page=8;render();let file,body;save=(n,s)=>{file=n;body=s};const day=shiftResult.tasks[0].date;$('dayChartDate').value=day;$('dayOnly').checked=true;$('dayOnly').onchange()");
+  assert.equal(run("($('runTable').innerHTML.match(/<tr>/g)||[]).length"),run("1+shiftResult.tasks.filter(t=>t.date===day).length"));
+  assert.equal(run("report(data);body.split('\\r\\n').length"),run("shiftResult.tasks.length+1"));
+  assert.match(run('body'),/Recupero/);
+  assert.match(run("$('crewCSV').onclick();file"),/-crew.csv$/);
+  assert.equal(run("body.split('\\r\\n').length"),run('shiftResult.workload.length+1'));
+  run("$('recoverLots').onchange({target:{checked:false}});const backup=JSON.parse(JSON.stringify(snapshot()));recoverLots=true;restoreState(backup)");
+  assert.equal(run("recoverLots"),false);
+  assert.throws(()=>run('restoreState({...backup,recoverLots:"false"})'));
+});
+test('blocked crew yields a downloadable item ledger, with no ERP quantities',()=>{
+  const run=setup();
+  run("page=8;render();const rules=calendars[mixMonth]=monthRules(mixMonth);rules.staff=rules.shifts.map(({crew})=>({crew,maxWork:0,rest:0}));render()");
+  assert.equal(run("shiftResult.produced"),0);
+  assert.match(run("let exported;save=(n,s)=>{exported=s};$('gapCSV').onclick();exported"),/Limite giornaliero/);
+  assert.match(run("$('root').innerHTML"),/id="erpOut" disabled/);
+});

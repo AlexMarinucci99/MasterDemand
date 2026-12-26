@@ -385,3 +385,82 @@ test('seeded schedules respect exclusive resources, remaining lots, caps and int
     assert.ok(r.usage.every(x=>x.used<=x.capacity&&x.capacity<=52));
   }
 });
+function disrupted(){
+  const rows=[{...part('A','M',80),oee:1,lotto:20,setup:5,gp:1,
+    alt_macchina:'N',alt_velocita:1,alt_oee:1,alt_setup:5}];
+  const rules=oneDay(rows);
+  rules.stops=['08:12','08:29'].map((start,i)=>({type:'line',name:'M',date:'2026-01-05',start,end:i?'08:34':'08:17'}));
+  return {rows,rules,run:(recover=true)=>Shifts.plan(rows,{service:1,recover},rules)};
+}
+test('recover whole lots on an idle alternative without moving the first pass',()=>{
+  const {run,rows}=disrupted(),old=run(false),r=run();
+  assert.equal(old.produced,40);assert.equal(r.recovered,40);assert.equal(r.produced,80);
+  assert.deepEqual(r.tasks.filter(t=>!t.recovery),old.tasks);
+  assert.deepEqual(r.before,{produced:40,missing:40,margin:40,minutes:25});
+  assert.equal(r.minutes,70);assert.equal(r.missing,0);assert.equal(r.delayed,0);
+  assert.equal(r.tasks.find(t=>t.recovery).name,'N');
+  rows[0].alt_setup=26;
+  assert.equal(run().recovered,20);
+  rows[0].alt_setup=41;
+  assert.equal(run().recovered,0);
+});
+test('recovery cannot reuse a tool or crew, exceed material or bypass qualifications',()=>{
+  const {run,rules,rows}=disrupted();
+  rules.tools=[{item:'A',tool:'Q'}];assert.equal(run().recovered,20);assert.equal(run().tasks.find(t=>t.recovery).end,'08:25');
+  rules.tools=[];rules.shifts[1].crew='OP-01';assert.equal(run().recovered,20);assert.equal(run().tasks.find(t=>t.recovery).end,'08:25');
+  rules.shifts[1].crew='OP-02';rules.skills=[{item:'A',crew:'OP-01'}];
+  assert.ok(run().jobs[0].signals.includes('skill'));assert.equal(run().recovered,0);
+  rules.skills.push({item:'A',crew:'OP-02'});rows[0].materiale=63;
+  assert.equal(run().produced,60);assert.ok(run().jobs[0].signals.includes('material'));
+  rules.staff=[{crew:'OP-02',maxWork:24,rest:0}];assert.equal(run().recovered,0);
+});
+test('inclusive date windows and earlier due dates on a shared crew',()=>{
+  const rows=[{...part('A','M',60),gp:20},part('B','N',60)],rules=oneDay(rows);
+  const day='2026-01-05',run=()=>Shifts.plan(rows,{service:1},rules);
+  rules.shifts[1].crew='OP-01';
+  assert.equal(run().tasks[0].id,'A');
+  rules.windows=[{item:'B',release:day,due:day}];
+  assert.equal(run().tasks[0].id,'B');
+  rules.windows[0].release=rules.windows[0].due='2026-01-06';
+  assert.equal(run().tasks[0].id,'A');assert.ok(run().jobs.find(j=>j.id==='B').signals.includes('dates'));
+  rules.windows[0].release=rules.windows[0].due='2026-01-04';
+  assert.equal(run().tasks[0].id,'A');
+});
+test('crew allowance counts setup and changeover across lines',()=>{
+  const rows=[{...part('A','M',20),setup:5},part('B','M',20),part('C','N',30)],rules=oneDay(rows);
+  rules.shifts[1].crew='OP-01';
+  rules.changes=[{from:'A',to:'B',minutes:5}];
+  rules.staff=[{crew:'OP-01',maxWork:54,rest:0}];
+  const r=Shifts.plan(rows,{service:1},rules);
+  assert.equal(r.produced,40);assert.equal(r.workload.length,1);assert.equal(r.workload[0].minutes,50);
+  assert.ok(r.jobs[2].signals.includes('work'));
+  rules.staff[0].maxWork=0;assert.equal(Shifts.plan(rows,{},rules).produced,0);
+});
+test('rest protects earlier and later bookings in either insertion order',()=>{
+  const rows=[part('A','M',60),part('B','N',60)],rules=oneDay(rows);
+  rules.staff=[{crew:'OP-01',maxWork:60,rest:510}];
+  Object.assign(rules.shifts[0],{start:'23:00',end:'24:00'});
+  Object.assign(rules.shifts[1],{days:'2026-01-06',crew:'OP-01'});
+  const run=()=>Shifts.plan(rows,{service:1},rules);
+  let r=run();assert.equal(r.tasks[1].start,'08:30');assert.equal(r.workload[1].rest,510);
+  assert.equal(r.produced,90);assert.equal(r.workload[0].rest,null);
+  rows[1].gp=7;r=run();assert.equal(r.tasks[0].end,'23:30');assert.equal(r.workload[1].rest,510);
+  assert.equal(r.produced,90);
+  rules.shifts[1].days='2026-01-07';assert.equal(run().produced,120);
+});
+test('legacy calendars, invalid windows, duplicate skill and invalid crew limits',()=>{
+  const rows=[part('A','M')],rules=oneDay(rows),{shifts,stops,tools,changes}=rules;
+  assert.deepEqual(Shifts.validate({shifts,stops,tools,changes}),rules);
+  assert.doesNotThrow(()=>Shifts.calendar('2026-01',{shifts,stops,tools,changes}));
+  const bad=patch=>assert.throws(()=>Shifts.plan(rows,{}, {...rules,...patch}));
+  for(const due of ['2026-01-04','2026-01-32','2026-02-01'])bad({windows:[{item:'A',release:'2026-01-05',due}]});
+  bad({skills:Array(2).fill({item:'B',crew:'OP-01'})});
+  for(const rest of [-1,1441,1.1,null])bad({staff:[{crew:'OP-01',maxWork:120,rest}]});
+  const state=sampleState();assert.equal(mergePlans(state,state,{...state,recoverLots:false}).result.recoverLots,false);
+});
+test('calendar closures and zero monthly caps are distinguished before dispatch',()=>{
+  const rows=[part('A','M')],rules=oneDay(rows);
+  assert.deepEqual(Shifts.plan(rows,{hours:0},rules).jobs[0].signals,['capacity']);
+  rules.shifts=[];
+  assert.deepEqual(Shifts.plan(rows,{},rules).jobs[0].signals,['closed']);
+});

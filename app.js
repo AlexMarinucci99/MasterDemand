@@ -131,7 +131,11 @@ function wire(rows){
     $('period').onchange=e=>{mixMonth=e.target.value;render()};
     $('limits').onclick=()=>{page=2;render()};
     $('editShifts').onclick=editShifts;
-    if($('dayChartDate'))$('dayChartDate').onchange=e=>{$('dayChart').innerHTML=dayChart(shiftResult.tasks,e.target.value)};
+    $('recoverLots').onchange=e=>{recoverLots=e.target.checked;render()};
+    if($('dayChartDate'))$('dayChartDate').onchange=refreshDay;
+    if($('dayOnly'))$('dayOnly').onchange=refreshDay;
+    if($('gapCSV'))$('gapCSV').onclick=()=>saveTable('MasterDemand-'+mixMonth+'-gaps',gapRows(shiftResult));
+    if($('crewCSV'))$('crewCSV').onclick=()=>saveTable('MasterDemand-'+mixMonth+'-crew',crewRows(shiftResult));
     $('export').disabled=!shiftResult;
     if($('erpOut'))$('erpOut').onclick=prepareERP;
   }
@@ -197,7 +201,10 @@ function report(rows){
     page===3?[['articolo','mese','metodo','previsione','basso','alto','confronti','wape'],...Planning.project(rows,horizon).flatMap(r=>r.future.map(f=>[r.id,f.when,r.model,f.q,f.low,f.high,r.count,r.wape]))]:
     page===2?[['mese_macchina','articolo','ore_disponibili','piano','fattore','minimo','richiesto','allocato','deficit','minuti','gp_min_eff','gp'],...Planning.schedule(rows,config()).flatMap(p=>p.detail.map(d=>[p.name,d.id,p.capacity,plan,factor,d.floor,d.requested,d.qty,d.missing,d.minutes,d.gpMin,d.margin]))]:
     [['mese','articolo','lag','piano','fattore','riferimento','volume','consuntivo','assoluto','eccesso','carenza','costo','ore','ordini_meno_consumi'],...rows.map(r=>{const a=metrics([r],plan,reference,factor);return [r.mese,r.articolo,r.lag,plan,factor,reference,a.volume,a.ref,a.abs,a.excess,a.short,a.cost,a.hours,a.delta]})];
-  save('MasterDemand-'+labels[page]+'.csv','\uFEFF'+result.map(row=>row.map(x=>typeof x==='number'?String(+x.toPrecision(15)).replace('.',','):'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv');
+  saveTable('MasterDemand-'+labels[page],result);
+}
+function saveTable(name,result){
+  save(name+'.csv','\uFEFF'+result.map(row=>row.map(x=>typeof x==='number'?String(+x.toPrecision(15)).replace('.',','):'"'+String(x??'').replace(/^[\s]*[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv');
 }
 function render(){draw();translateUI($('root'))}
 function visibleRows(){return data.filter(r=>Object.entries(filters).every(([k,v])=>(page===4&&k==='lag')||!v||String(r[k])===v))}
@@ -232,7 +239,7 @@ function draw(){
   $('template').onclick=()=>save('modello.csv',[Object.keys(industrialDemo()[0]),...industrialDemo().slice(0,2).map(r=>Object.values(r))].map(x=>x.join(';')).join('\n'),'text/csv');
   $('print').onclick=()=>print();
 }
-function reset(){mixMonth="";lotMode=true;for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
+function reset(){recoverLots=true;mixMonth="";lotMode=true;for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
 async function excel(file){
   const z=await unzip(await file.arrayBuffer(),n=>/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/.test(n));
   function xml(key){
@@ -268,7 +275,7 @@ $('files').onchange=async e=>{
 };
 $('guide').onclick=()=>{
   modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Puoi specificare i minuti di attrezzaggio alternativi con alt_setup. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
-  <h3>${L('Turni','Shifts')}</h3><p>${L('Apri Turni e modifica il calendario di esempio. Imposta i fermi, i codici operatore e le attrezzature. Controlla il minimo scoperto. Il CSV include le squadre. Prepara per ERP scarica solo articolo, mese e quantità.','Open Shifts and edit the example calendar. Set stops, crew IDs and tools. Review the unmet floor. CSV includes crew IDs. Prepare for ERP exports only item, month and quantity.')}</p>
+  <h3>${L('Turni','Shifts')}</h3><p>${L('Apri Turni e modifica il calendario di esempio. Imposta fermi, date, attrezzature, abilitazioni e riposi. Confronta il minimo scoperto prima e dopo il recupero. Il CSV include le squadre. Prepara per ERP scarica solo articolo, mese e quantità.','Open Shifts and edit the example calendar. Set downtime, dates, tools, qualifications and rest. Compare unmet demand before and after recovery. CSV includes crew IDs. Prepare for ERP exports only item, month and quantity.')}</p>
   <h3>Piani completi</h3><p>Baseline, finale e storico sono versioni alternative della domanda complessiva. Definisci a monte come integrare ordini e forecast residuo. Non sommare versioni. Il lag indica l’anticipo dello storico in mesi.</p>
   <h3>Prestazioni e costi</h3><p>Velocità in unità/minuto, OEE in decimali, GP e costi in €/unità. Ore = volume / (velocità × OEE × 60). Il costo stima eccesso × costo_eccesso più carenza × costo_urgenza per riga.</p>
   <p>WAPE = somma degli errori assoluti / totale di riferimento. Bias = scarto netto / totale di riferimento. Un trattino indica un denominatore nullo. Per esportare in PDF usa Stampa.</p>
