@@ -21,10 +21,12 @@ function validate(lines){
   if(lines.length<2||lines.length>50001)throw Error('Attese da 1 a 50.000 righe dati');
   const header=lines[0].map(x=>String(x).trim().toLowerCase()),seen=new Set();
   for(const field of fields)if(header.filter(x=>x===field).length!==1)throw Error('Colonna assente o ripetuta • '+field);
+  const extras=header.filter(k=>/^(storico_([0-9]|[1-5][0-9]|60)|lotto|setup|materiale|lead_time)$/.test(k));
+  if(new Set(extras).size!==extras.length||header.some(k=>k?.startsWith('storico_')&&!extras.includes(k)))throw Error('Colonne opzionali duplicate o lag non valido');
   const pos=fields.map(k=>header.indexOf(k));
   return lines.slice(1).map((cells,i)=>{
     const fail=k=>{throw Error('Riga '+(i+2)+' • '+k)};
-    if(cells.length!==header.length)fail('numero colonne');
+    if(cells.length>header.length||cells.length<Math.max(...pos)+1)fail('numero colonne');
     const r={};
     fields.forEach((k,j)=>{
       const s=String(cells[pos[j]]??'').trim();
@@ -38,6 +40,15 @@ function validate(lines){
     if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.mese))fail('mese YYYY-MM');
     if(r.velocita<=0||r.oee<=0||r.oee>1)fail('velocità > 0 e OEE in (0,1]');
     if(!Number.isInteger(r.lag)||r.lag>60)fail('lag intero 0–60');
+    for(const k of extras){
+      const raw=String(cells[header.indexOf(k)]??'').trim();
+      if(!raw)continue;
+      const v=Number(raw.replace(',','.'));
+      if(!/^\d+(?:[.,]\d+)?$/.test(raw)||v>1e12||
+         (k==='lead_time'&&(!Number.isInteger(v)||v>60))||
+         (k==='storico_'+r.lag&&r.storico!==v))fail(k);
+      r[k]=v;
+    }
     const key=JSON.stringify([r.mese,r.articolo]);
     if(seen.has(key))fail('articolo già presente nel mese');
     seen.add(key);return r;
@@ -106,4 +117,4 @@ function forecast(rows){
     return {id,when,n,count,value:predict(t,n),w1:actual?err1/actual:null,w3:actual?err3/actual:null};
   });
 }
-if(typeof module!=='undefined')module.exports={fields,csv,validate,demo,metrics,allocate,forecast};
+if(typeof module!=='undefined')module.exports={fields,csv,validate,demo,metrics,groups,allocate,forecast};

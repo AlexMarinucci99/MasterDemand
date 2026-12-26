@@ -55,3 +55,39 @@ textarea{width:100%;resize:vertical;line-height:1.6}pre{font:14px/1.65 ui-monosp
 summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px}
 details{border-top:1px solid var(--line);padding-top:12px}
 @media print{.controls{display:flex}.controls select{appearance:none;padding:0;border:0}.controls input{display:none}.two{grid-template-columns:1fr}}
+
+/* Compact navigation that remains reachable on small screens. */
+nav{max-width:100%;min-width:0}
+.bar,main,footer{max-width:1460px}
+header .bar{column-gap:16px}
+nav button{padding-inline:11px}
+input[type=number]{width:135px}
+input[type=password]{width:100%;min-width:0}
+.head>div{min-width:0;overflow-wrap:anywhere}
+.panel label, .panel select{min-width:0}
+.controls label{min-width:110px}
+.panel details{overflow-wrap:anywhere}
+.chip,.tag{max-width:100%;overflow-wrap:anywhere}
+.head p,.panel p,.panel small{overflow-wrap:anywhere}
+.kpi{letter-spacing:-.6px}
+button:active{transform:translateY(1px)}
+.panel .table{max-width:100%;max-height:62vh}
+th{position:sticky;top:0;z-index:1}
+#root{min-height:62vh}
+@media(max-width:1180px){
+  nav{order:3;flex:1 0 100%;overflow:auto;flex-wrap:nowrap}
+  nav button{white-space:nowrap;flex-shrink:0}
+}
+@media(max-width:600px){
+  .bar,main,footer{padding-inline:14px}
+  .bar{column-gap:6px}
+  .bar .actions{margin-left:auto}
+  .bar .actions button{font-size:13px;padding:8px}
+  .actions label{max-width:100%;min-width:0}
+  .head .actions{width:100%}
+  .head .actions button{flex-grow:1}
+  .projects button span{overflow-wrap:anywhere;white-space:normal;max-width:190px}
+  .table{scrollbar-width:thin}
+  #notice{width:92%}
+}
+@media print{.panel .table{overflow:visible;max-height:none}th{position:static}}

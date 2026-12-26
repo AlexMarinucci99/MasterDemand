@@ -25,7 +25,7 @@ function setup(){
 }
 test('navigation, demo and help',()=>{
   const run=setup();
-  for(let page=0;page<(demand?4:3);page++){
+  for(let page=0;page<(demand?6:3);page++){
     const html=run('page='+page+';render();$("root").innerHTML');
     assert.match(html,/<h1>/);assert.doesNotMatch(html,/NaN|undefined|Infinity/);
   }
@@ -43,3 +43,8 @@ test('navigation, demo and help',()=>{
     await run('$("files").onchange({target:{files:[{name:"sample.csv",text:async()=>'+JSON.stringify(read('esempio.csv'))+'}]}})');
     assert.equal(run('source'),'sample.csv');
   });
+test('print report escapes filenames and machine labels',()=>{
+  const run=setup();
+  const result=run("let output;save=(n,s)=>{output=s};source='<script>';downloadBoard([{...data[0],macchina:'<svg>'}]);output");
+  assert.doesNotMatch(result,/<script>|<svg>/);assert.match(result,/&lt;script&gt;/);
+});

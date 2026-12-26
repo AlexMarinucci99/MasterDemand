@@ -55,3 +55,70 @@ test('compressed ZIP with native deflate-raw',{skip:parseInt(process.versions.no
   const zip=archive('UEsDBBQAAAAIANSKml1umQqoFgAAABQAAAASAAAAY29udmVyc2F0aW9ucy5qc29ui65WykvMTVWyUnKtSMwtyElVqo0FAFBLAQIUAxQAAAAIANSKml1umQqoFgAAABQAAAASAAAAAAAAAAAAAACAAQAAAABjb252ZXJzYXRpb25zLmpzb25QSwUGAAAAAAEAAQBAAAAARgAAAAAA');
   assert.equal((await unzip(zip,()=>true)).get('conversations.json'),'[{"name":"Example"}]');
 });
+const P=require('./planning');
+test('snapshots use intersection, never double-count demand',()=>{
+  const results=P.compare([{...base,storico_1:0},base],'consumi');
+  assert.equal(results.count,1);
+  assert.equal(results.versions[0].a.wape,1);
+  assert.equal(results.versions[1].available,2);
+  assert.equal(results.final.ref,100);
+});
+test('lead time crosses year and never imputes a missing decision',()=>{
+  const [a]=P.exposure([{...base,lead_time:4}],'consumi');
+  assert.equal(a.decision,'2025-09');assert.equal(a.impact,null);
+  assert.equal(P.exposure([{...base,lead_time:1,storico_1:90}],'consumi')[0].impact,30);
+});
+test('optional fields preserve zero and reject inconsistent lag, negative setup or invalid columns',()=>{
+  const read=(k,v)=>validate([[...fields,k],[...fields.map(f=>base[f]),v]])[0];
+  assert.equal(read('materiale',0).materiale,0);
+  assert.throws(()=>read('storico_3',-1));
+  assert.throws(()=>read('storico_3',10));
+  assert.throws(()=>read('storico_61',1));
+  assert.throws(()=>read('setup',-5));
+  assert.throws(()=>read('lead_time',1.25));
+});
+test('prioritize service even with negative GP, accounting for setup once',()=>{
+  const [p]=P.schedule([{...base,gp:-2,lotto:10,setup:5}],{service:.5,hours:1});
+  assert.equal(p.produced,40);assert.equal(p.margin,-80);assert.equal(p.used,.75);
+  const [q]=P.schedule([{...base,lotto:10,setup:5}],{service:.5,hours:1});
+  assert.equal(q.produced,50);assert.equal(q.detail[0].minutes,55);
+});
+test('material and capacity overrides expose unserved quantity',()=>{
+  const [m]=P.schedule([{...base,materiale:20}],{service:.8,hours:1});
+  assert.equal(m.missing,44);
+  assert.equal(P.schedule([base],{overrides:{[m.name]:0}})[0].produced,0);
+  assert.equal(P.scenario([base],{service:1,hours:1}).service,.75);
+  assert.throws(()=>P.schedule([base],{service:1.5}));
+});
+test('simulation invariants over 200 deterministic parameter combinations',()=>{
+  for(let i=0;i<200;i++){
+    const rows=Array.from({length:6},(_,k)=>({...base,articolo:String(k),setup:k,lotto:(i+k)%7,
+      velocita:1+(k+2)/7,gp:k-1.5,materiale:(13*i+17*k)%160}));
+    const hours=i%23/4;
+    const [p]=P.schedule(rows,{hours,service:(i%11)/10,efficiency:.84});
+    assert.ok(p.used<=hours+1e-8);
+    for(const d of p.detail){
+      assert.ok(d.qty>=0&&d.qty<=d.max+1e-8);
+      if(d.lot)assert.equal(d.qty%d.lot,0);
+      assert.ok(Math.abs(d.minutes-(d.qty?d.qty/d.rate+d.setup:0))<1e-8);
+    }
+  }
+});
+test('rolling-origin scoring uses past months only',()=>{
+  const r=Array.from({length:24},(_,i)=>({...base,mese:P.date(2024*12+i),consumi:10+i%12}));
+  const [a]=P.project(r,12);assert.equal(a.model,'Stagionale');assert.equal(a.wape,0);
+  assert.equal(a.future[11].when,'2026-12');assert.equal(a.future[0].q,10);
+  r.at(-1).consumi=100000;
+  const [b]=P.project(r);
+  for(const [i,s] of a.scores.entries())assert.deepEqual(s.errors.slice(0,-1),b.scores[i].errors.slice(0,-1));
+});
+test('forecast handles gaps, single observation and zero volume',()=>{
+  const [f]=P.project([{...base,mese:'2025-04'},base]);
+  assert.equal(f.n,1);assert.equal(f.future[0].low,null);
+  const [g]=P.project(Array.from({length:20},(_,i)=>({...base,mese:P.date(24000+i),consumi:0})));
+  assert.equal(g.wape,null);assert.equal(g.future[0].q,0);
+});
+test('warnings suggest review with owner and action',()=>{
+  const [r]=P.warnings([{...base,gp:-1}],'finale','consumi',1,{wape:.2,bias:.1,oee:.75});
+  assert.equal(r.owner,'Controller');assert.ok(r.flags.includes('GP negativo'));
+});
