@@ -107,6 +107,102 @@ const Operations=(()=>{
     const margin=allocations.reduce((s,x)=>s+x.margin,0);
     return {jobs,allocations,missing,margin,machines};
   }
-  return {stock,reconcile,records,optimize};
+  // Integer plan. A job can use both lines, with one setup per active route.
+  // Search small instances exhaustively. On larger ones compare deterministic
+  // feasible dispatch rules, with the continuous allocation as one starting point.
+  function batches(rows,settings={},relaxed=optimize(rows,settings)){
+    const {efficiency=1}=settings;
+    const jobs=relaxed.jobs.map((j,i)=>{
+      const r=rows[i],lot=r.lotto||1;
+      if(!Number.isSafeInteger(Math.floor(j.cap/lot)))throw Error('Lotto troppo piccolo per la scala dei dati');
+      return {...j,lot,qty:0};
+    });
+    const routes=[];
+    rows.forEach((r,i)=>{
+      for(const p of r.alt_macchina?['','alt_']:['']){
+        const name=r[p+'macchina'],rate=r[p+'velocita']*Math.min(1,r[p+'oee']*efficiency);
+        const setup=(p?r.alt_setup:null)??r.setup??0;
+        routes.push({index:routes.length,i,name,rate,setup,alternative:!!p,flexible:!!r.alt_macchina});
+      }
+    });
+    const free=new Map(relaxed.machines),lots=routes.map(()=>0);
+    const units=(quantity,lot)=>Math.floor(quantity/lot+1e-10);
+    const duration=(v,n)=>n? v.setup+n*jobs[v.i].lot/v.rate:0;
+    function room(v){
+      const job=jobs[v.i],minutes=free.get(v.name)-(lots[v.index]?0:v.setup);
+      return Math.max(0,Math.min(units(job.cap-job.qty,job.lot),units(minutes*v.rate,job.lot)));
+    }
+    function add(v,n){
+      const old=lots[v.index],next=old+n;
+      free.set(v.name,free.get(v.name)+duration(v,old)-duration(v,next));
+      lots[v.index]=next;jobs[v.i].qty+=n*jobs[v.i].lot;
+    }
+    let best=null,optimal=false;
+    function score(){
+      let missing=0,margin=0,minutes=0;
+      for(const j of jobs){missing+=Math.max(0,j.floor-j.qty);margin+=j.qty*j.gp}
+      for(const v of routes)minutes+=duration(v,lots[v.index]);
+      if(!best||missing<best.missing-1e-7||
+        Math.abs(missing-best.missing)<1e-7&&(margin>best.margin+1e-7||
+        Math.abs(margin-best.margin)<1e-7&&minutes<best.minutes)){
+        best={missing,margin,minutes,lots:lots.slice()};
+      }
+    }
+    const value=v=>v.rate*jobs[v.i].gp;
+    const priority=[
+      (a,b)=>a.flexible-b.flexible||b.rate-a.rate,
+      (a,b)=>b.rate-a.rate,
+      (a,b)=>value(b)-value(a),
+      (a,b)=>a.setup-b.setup||b.rate-a.rate,
+      (a,b)=>a.alternative-b.alternative,
+      (a,b)=>b.alternative-a.alternative
+    ];
+    for(let i=0;i<=priority.length;i++){
+      const ordered=[...routes].sort(priority[i]||priority[0]);
+      // Start from LP quantities when feasible, rounding down to complete lots.
+      if(i===priority.length)for(const v of ordered){
+        const j=jobs[v.i],q=relaxed.allocations[v.index].qty;
+        const max=j.gp<0?Math.ceil(Math.max(0,j.floor-j.qty)/j.lot):Infinity;
+        add(v,Math.min(max,room(v),units(q,j.lot)));
+      }
+      for(const v of ordered){
+        const j=jobs[v.i],n=Math.ceil(Math.max(0,j.floor-j.qty)/j.lot-1e-10);
+        add(v,Math.min(room(v),n));
+      }
+      for(const v of ordered.sort((a,b)=>value(b)-value(a)))if(jobs[v.i].gp>0)add(v,room(v));
+      score();
+      free.clear();for(const [k,t] of relaxed.machines)free.set(k,t);
+      jobs.forEach(j=>j.qty=0);lots.fill(0);
+    }
+    // A conservative bound keeps the UI responsive even for very fine lots.
+    const product=routes.reduce((n,v)=>n*(room(v)+1),1);
+    if(routes.length<=20&&product<=60000){
+      function visit(index){
+        if(index===routes.length){score();return}
+        const v=routes[index],max=room(v),t=free.get(v.name),q=jobs[v.i].qty;
+        for(let n=max;n>=0;n--){
+          lots[index]=n;
+          free.set(v.name,t-duration(v,n));jobs[v.i].qty=q+n*jobs[v.i].lot;
+          visit(index+1);
+        }
+      }
+      visit(0);optimal=true;
+    }
+    const allocations=routes.map(v=>{
+      const j=jobs[v.i],n=best.lots[v.index],qty=n*j.lot;
+      j.qty+=qty;
+      return {id:j.id,name:v.name,qty,lots:n,lot:j.lot,setup:n?v.setup:0,minutes:duration(v,n),
+        margin:qty*j.gp,alternative:v.alternative,urgent:j.floor>0};
+    }).sort((a,b)=>a.name.localeCompare(b.name)||b.urgent-a.urgent||a.id.localeCompare(b.id));
+    const used=new Map();
+    for(const a of allocations){
+      a.start=used.get(a.name)||0;a.end=a.start+a.minutes;
+      used.set(a.name,a.end);
+      if(!Number.isFinite(a.end)||a.end>relaxed.machines.get(a.name)+1e-7)throw Error('Verifica ore e dimensione lotti');
+    }
+    if(jobs.some(j=>j.qty>j.cap+1e-7))throw Error('Verifica materiale e dimensione lotti');
+    return {jobs,allocations,missing:best.missing,margin:best.margin,machines:relaxed.machines,optimal};
+  }
+  return {stock,reconcile,records,optimize,batches};
 })();
 if(typeof module!=='undefined')module.exports=Operations;

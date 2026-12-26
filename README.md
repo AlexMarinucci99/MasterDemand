@@ -1,13 +1,13 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.3.1**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.4.0**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.3.1
+## Versione 0.4.0
 
 Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Alcuni testi tecnici, esportazioni, guide e avvisi rimangono in italiano.
 
@@ -17,7 +17,15 @@ Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal
 - **Diagnosi** evidenzia i primi cinque contributi all’errore assoluto e le linee con minimi scoperti. Il modello facoltativo riceve il riepilogo aggregato mostrato in anteprima.
 - **Magazzino** calcola apertura + `arrivi` − piano simulato per articolo. `scorta` specifica l’apertura del mese e prevale sul saldo precedente. Un mese mancante interrompe il riporto. Un saldo negativo è arretrato. `scorta_min` e arrivi omessi valgono zero. Il fabbisogno è la differenza positiva tra scorta minima e saldo. Anticipo in mesi da `lead_time` o `lag`. Ogni suggerimento assume che i precedenti siano ancora senza ordine. Non sommare i fabbisogni mensili. Il saldo usa il piano richiesto, senza vincoli di capacità.
 - **Costi** confronta il totale delle stime e dei `costo_reale` osservati in euro per articolo e mese, limitandosi alle coppie disponibili. Verifica che il costo copra le stesse componenti della stima, con identici periodo, valuta e perimetro.
-- **Mix linee** usa un simplesso per un mese e fino a 100 articoli. Puoi indicare una seconda linea per articolo con `alt_macchina`, `alt_velocita`, `alt_oee`. Il modello consente il frazionamento, applica il limite di materiale una sola volta e tiene conto di ore e rendimento di ciascuna linea. Prima massimizza la somma delle unità entro il minimo sugli ordini, poi il GP a parità di copertura. Il GP unitario è lo stesso per entrambe le linee. Le ore standard valgono anche per le alternative. I filtri macchina si applicano alla linea primaria. La soluzione continua trascura lotti e setup. Per questi usa la vista Capacità sulla linea primaria.
+- **Mix linee** gestisce un mese e fino a 100 articoli. Per una linea alternativa compila `alt_macchina`, `alt_velocita`, `alt_oee`. Il campo facoltativo `alt_setup` esprime minuti e, se manca, si usa `setup`. Dalla vista **Capacità → Ore per linea e mese** puoi impostare la disponibilità anche delle alternative. Il filtro macchina seleziona la linea primaria.
+
+### Come leggere il piano tra linee
+
+Apri **Mix linee**, scegli il mese e confronta i due metodi. Entrambi applicano il limite di materiale una volta sola per articolo, con lo stesso GP unitario su entrambe le linee. La prima priorità è ridurre la somma delle unità mancanti rispetto ai minimi sugli ordini. A parità di copertura si preferisce il GP maggiore.
+
+1. **Lotti e setup** è il metodo predefinito. Ogni linea usata per un articolo paga un attrezzaggio. Le quantità rispettano il multiplo `lotto`, con valore 1 se assente o zero. I lotti non possono superare il limite di materiale o il maggiore fra piano e minimo ordini. Il programma cerca tutte le combinazioni se le rotte sono al massimo 20 e il prodotto dei conteggi possibili è al massimo 60.000. Altrimenti confronta sette piani euristici. Il metodo usato è indicato nel risultato.
+2. **Continuo** usa il simplesso e ammette frazioni senza costi di tempo per setup. È un riferimento ottimistico per le quantità coperte. Se i due piani coprono quantità diverse, non interpretare lo scarto di GP come un costo.
+3. **Sequenza per linea** usa minuti relativi a partire da zero, attrezzaggio incluso, con linee indipendenti e precedenza agli articoli con minimo positivo. Il CSV riporta anche le alternative inutilizzate. Minimo e deficit sono scritti una sola volta per articolo. Il piano non include turni, calendari, operatori condivisi, precedenze tecnologiche o setup dipendenti dalla sequenza.
 - **Previsioni** riserva anche l’ultimo mese disponibile per un confronto indipendente della regola di selezione contro l'ultimo consumo conosciuto. Richiede sei mesi consecutivi precedenti. Il modello per le previsioni future considera poi anche il mese riservato. Un singolo mese di prova non dimostra superiorità.
 
 ### SAP e altri ERP
@@ -41,11 +49,13 @@ python3 desktop.py --browser
 
 Il comando avvia un server locale su `http://127.0.0.1:8751/` e apre il browser. Con `--serve` apre solo il servizio. Senza argomenti avvia una finestra Linux tramite PyGObject, GTK 3 e WebKit2 4.1 dove disponibili. Su Windows e macOS usa il browser. Tieni il terminale aperto. Arresta il servizio con Ctrl+C. Se cambi porta, profilo o indirizzo, anche i salvataggi del browser cambiano. Fai prima un backup cifrato.
 
-Per sincronizzare tra profili sulla stessa macchina apri la stessa URL in entrambi. Nel menu **••• → Sincronizza versioni** usa la chiave temporanea mostrata nel terminale, un nome di spazio senza dati riservati e una frase condivisa di almeno 12 caratteri. Scegli **Invia versione** sul primo profilo e **Scarica** sul secondo. Tutti i dati della sessione vengono cifrati nel browser. Il servizio mantiene l’ultima copia in `~/.local/share/MasterDemand/versions.sqlite`. Nome dello spazio e revisione restano leggibili. La chiave temporanea autorizza l’intero servizio, quindi condividila solo con persone di fiducia e tramite un canale privato. Conserva la frase separatamente.
+Per sincronizzare tra profili sulla stessa macchina apri la stessa URL in entrambi. Nel menu **••• → Sincronizza versioni** usa la chiave temporanea mostrata nel terminale, un nome di spazio senza dati riservati e una frase condivisa di almeno 12 caratteri. Scegli **Invia versione** sul primo profilo e **Scarica ultima** sul secondo. Tutti i dati della sessione vengono cifrati nel browser. Il servizio mantiene l’ultima copia in `~/.local/share/MasterDemand/versions.sqlite`. Nome dello spazio e revisione restano leggibili. La chiave temporanea autorizza l’intero servizio, quindi condividila solo con persone di fiducia e tramite un canale privato. Conserva la frase separatamente.
 
-Per due dispositivi, se hai già accesso SSH al computer che esegue il servizio, apri dal secondo un tunnel privato con `ssh -N -L 127.0.0.1:8751:127.0.0.1:8751 utente@computer`. Apri lo stesso indirizzo locale sul secondo dispositivo. Evita l’esposizione pubblica del server. In alternativa trasferisci un backup cifrato. Ogni aggiornamento è manuale e richiede la revisione corrente. In caso di conflitto, esporta prima una copia locale, poi scarica quella aggiornata e riconcilia le modifiche a mano. Nessuna fusione automatica, cronologia sul server o gestione dei ruoli.
+Per due dispositivi, se hai già accesso SSH al computer che esegue il servizio, apri dal secondo un tunnel privato con `ssh -N -L 127.0.0.1:8751:127.0.0.1:8751 utente@computer`. Apri lo stesso indirizzo locale sul secondo dispositivo. Evita l’esposizione pubblica del server. In alternativa trasferisci un backup cifrato. Ogni aggiornamento è manuale e richiede la revisione corrente. In caso di conflitto, esporta prima una copia locale, poi scarica quella aggiornata e riconcilia le modifiche a mano. Le modifiche concorrenti richiedono una verifica manuale. Chi conosce la chiave temporanea ha accesso al servizio, senza ruoli separati.
 
-**••• → Modello locale** mostra il testo prima dell’invio. Usa un’istanza locale di Ollama, con cloud disabilitato, e un modello già presente. Il servizio inoltra la domanda e il testo mostrato a `127.0.0.1:11434` solo su richiesta. Limite di 16.000 caratteri inclusa domanda. Controlla configurazione, riservatezza, provenienza e correttezza dei risultati. Nessun modello incluso.
+**Storico condiviso** è facoltativo. A ogni invio puoi spuntare **Archivia anche questa versione**. Il servizio conserva in SQLite fino a cinque copie cifrate per spazio oltre alla versione corrente. La sesta sostituisce la copia archiviata più vecchia. I normali invii non cancellano le copie archiviate. Data, ora UTC, spazio e numeri di versione rimangono leggibili. Per rivedere una copia apri **Storico condiviso → Cerca versioni** e usa la frase originale. La copia si apre localmente. Prima di pubblicarla come aggiornamento conserva un backup, scarica la versione più recente e poi riapri la copia storica. Una revisione superata viene respinta dal server.
+
+**••• → Modello locale** mostra il testo prima dell’invio. Usa un’istanza locale di Ollama, con cloud disabilitato, e un modello già presente. Premi **Cerca modelli installati** e scegli un modello di generazione. L’elenco esclude le voci contrassegnate come remote e i nomi contenenti “cloud”. Controlla comunque la configurazione di Ollama. Il servizio inoltra la domanda e il testo mostrato a `127.0.0.1:11434` solo su richiesta. Limite di 16.000 caratteri inclusa domanda. Controlla configurazione, riservatezza, provenienza e correttezza dei risultati. Nessun modello incluso.
 
 
 ## Prova in due minuti

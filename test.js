@@ -180,3 +180,54 @@ test('portable encrypted plan roundtrip and invalid passphrase',async()=>{
   assert.deepEqual(await vault.unseal(packet,pass),example);
   await assert.rejects(vault.unseal(packet,'invalid test only'));
 });
+const dual={...base,macchina:'X',alt_macchina:'Y',alt_velocita:1,alt_oee:1,lotto:10,setup:10,alt_setup:20,ordini:100};
+test('lot schedule pays distinct setup once per route, and honors material across routes',()=>{
+  const plan=Ops.batches([dual],{hours:1,service:1});
+  assert.equal(plan.optimal,true);
+  assert.deepEqual(plan.allocations.map(a=>[a.qty,a.setup,a.start,a.end]),[[50,10,0,60],[40,20,0,60]]);
+  assert.equal(plan.missing,10);
+  const limited=Ops.batches([{...dual,materiale:74}],{hours:1,service:1});
+  assert.equal(limited.jobs[0].qty,70);
+  assert.equal(limited.missing,30);
+});
+test('inactive setup and a closed primary line',()=>{
+  const p=Ops.batches([dual],{hours:1,overrides:{[dual.mese+' · X']:0}});
+  assert.deepEqual(p.allocations.map(a=>[a.qty,a.minutes,a.setup]),[[0,0,0],[40,60,20]]);
+  assert.throws(()=>Ops.records([{...base,alt_setup:3}]));
+});
+test('negative margin and indivisible order floors',()=>{
+  const p=Ops.batches([{...dual,ordini:13,gp:-3}],{hours:1,service:1});
+  assert.equal(p.jobs[0].qty,20);assert.equal(p.margin,-60);
+  assert.equal(Ops.batches([{...dual,ordini:13,gp:-3}],{hours:1,service:0}).jobs[0].qty,0);
+});
+test('small lot search matches independent enumeration including competing routes',()=>{
+  for(let i=0;i<60;i++){
+    const a={...dual,ordini:i%6,gp:i%5-2,lotto:2,setup:1,alt_setup:2,finale:6};
+    const b={...base,articolo:'B',macchina:'X',lotto:1,ordini:i%4,finale:5,setup:i%3,gp:3-i%6};
+    const p=Ops.batches([a,b],{hours:6/60,service:1});
+    let min=Infinity,margin=-Infinity;
+    for(let x=0;x<=6;x+=2)for(let y=0;y<=6-x;y+=2)for(let z=0;z<=5;z++){
+      if(x+Number(x>0)+z+(z?b.setup:0)>6||y+(y?2:0)>6)continue;
+      const miss=Math.max(0,a.ordini-x-y)+Math.max(0,b.ordini-z);
+      const gp=(x+y)*a.gp+z*b.gp;
+      if(miss<min||miss===min&&gp>margin){min=miss;margin=gp}
+    }
+    assert.equal(p.optimal,true);assert.equal(p.missing,min);assert.equal(p.margin,margin);
+  }
+});
+test('large schedule respects machine time, lots, materials and non-overlap across many inputs',()=>{
+  for(let trial=0;trial<20;trial++){
+    const rows=demo().slice(0,12).map((r,i)=>({...r,lotto:i+1,setup:trial,materiale:3000+i*700,alt_macchina:'Z',alt_velocita:20,alt_oee:.8,alt_setup:i*2}));
+    const p=Ops.batches(rows,{hours:2+trial,service:.95}),ends=new Map();
+    assert.equal(p.optimal,false);
+    for(const a of p.allocations){
+      assert.equal(a.start,ends.get(a.name)||0);
+      assert.ok(a.end<=p.machines.get(a.name)+1e-7);
+      assert.equal(a.qty%a.lot,0);ends.set(a.name,a.end);
+    }
+    for(const j of p.jobs){
+      assert.ok(j.qty<=j.cap);
+      assert.equal(j.qty,p.allocations.filter(a=>a.id===j.id).reduce((s,a)=>s+a.qty,0));
+    }
+  }
+});

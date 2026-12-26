@@ -9,7 +9,7 @@ import sys
 from urllib.parse import urlsplit
 
 FIELDS='mese articolo famiglia macchina baseline finale storico lag ordini consumi velocita oee gp costo_eccesso costo_urgenza'.split()
-OPTIONAL='lotto setup materiale lead_time scorta scorta_min arrivi costo_reale alt_macchina alt_velocita alt_oee'.split()
+OPTIONAL='lotto setup materiale lead_time scorta scorta_min arrivi costo_reale alt_setup alt_macchina alt_velocita alt_oee'.split()
 
 
 def read_url(url,token):

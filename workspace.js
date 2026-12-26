@@ -1,5 +1,5 @@
 'use strict';
-let mixMonth='',mixResult;
+let lotMode=true,mixMonth='',mixResult;
 function inventory(rows){
   const list=Operations.stock(rows,config()),c=Operations.reconcile(rows,config());
   const first=new Map();
@@ -21,20 +21,49 @@ const stockRow=x=>[x.id,x.when,x.opening,x.receipts,x.demand,x.balance,x.safety,
 function optimizePane(rows){
   const months=[...new Set(rows.map(r=>r.mese))].sort();
   if(!months.includes(mixMonth))mixMonth=months[0];
-  const prefix=`<section class="panel stack"><div class="row"><h2>${L('Allocazione tra linee','Allocation across lines')}</h2>${select('period','Mese',months,mixMonth)}</div>
-  <p>${L('Programmazione lineare continua. Massimizza prima le unità coperte entro i minimi sugli ordini, poi il GP. Include materiali e ore. Esclude setup e arrotondamento ai lotti. Per questi vincoli usa Capacità. Il filtro macchina seleziona la linea primaria.','Continuous LP. Maximizes units covered up to order floors, then GP. Includes material and hours. Use Capacity for setups and lot sizes. Machine filters select primary lines.')}</p>
-  <div class="row"><small>${hours} h · ${service}% · OEE × ${efficiency/100}</small><button id="limits">${L('Modifica capacità','Edit capacity')}</button></div>`;
+  const prefix=`<section class="panel stack">
+    <div class="row"><h2>${L('Allocazione tra linee','Allocation across lines')}</h2><div class="actions">
+    ${select('period','Mese',months,mixMonth)}
+    <label>${L('Metodo','Method')}<select id="mixMode">
+      <option value="lots" ${lotMode?'selected':''}>${L('Lotti e setup','Lots and setup')}</option>
+      <option value="lp" ${lotMode?'':'selected'}>${L('Continuo','Continuous')}</option></select></label></div></div>
+    <div class="row"><small>${hours} h · ${L('Minimo','Floor')} ${service}% · OEE × ${efficiency/100}</small><button id="limits">${L('Modifica capacità','Edit capacity')}</button></div>`;
   mixResult=null;
   try{
-    const r=mixResult=Operations.optimize(rows.filter(x=>x.mese===mixMonth),config());
-    return prefix+`<div class="note">GP ${eur(r.margin)} · ${L('Minimo scoperto','Unmet floor')} ${num(r.missing,2)}</div>
-      ${table(['Macchina','Ore',L('Disponibili','Available')],[...r.machines].map(([name,t])=>[name,num(Planning.sum(r.allocations.filter(x=>x.name===name),x=>x.minutes)/60,2),num(t/60,2)]))}
-      ${table(['Articolo','Macchina',L('Unità','Units'),'Minuti','GP €'],r.allocations.map(x=>[x.id,x.name,num(x.qty,2),num(x.minutes,1),num(x.margin,2)]))}
-      ${table(['Articolo','Minimo','Deficit'],r.jobs.map(x=>[x.id,num(x.floor,2),num(Math.max(0,x.floor-x.qty),2)]))}</section>`;
-  }catch(e){return prefix+'<p class="note">'+esc(e.message)+'</p></section>'}
+    const period=rows.filter(x=>x.mese===mixMonth),cfg=config(),lp=Operations.optimize(period,cfg);
+    const r=mixResult=lotMode?Operations.batches(period,cfg,lp):lp;
+    const active=r.allocations.filter(x=>x.qty>1e-8);
+    const status=lotMode?(r.optimal?L('Ricerca esaustiva','Exhaustive search'):L('Piano euristico','Heuristic plan')):L('Ottimo continuo','Continuous optimum');
+    return prefix+`<div class="note"><strong>${status}</strong> · GP ${eur(r.margin)} · ${L('Minimo scoperto','Unmet floor')} ${num(r.missing,2)}
+      ${lotMode?`<br><small>${L('Senza lotti e setup','Without lots and setups')} · GP ${eur(lp.margin)} · ${L('Minimo scoperto','Unmet floor')} ${num(lp.missing,2)}</small>`:''}</div>
+      ${table(['Macchina','Ore',L('Disponibili','Available'),L('Utilizzo','Utilization')],[...r.machines].map(([name,t])=>{
+        const used=Planning.sum(active.filter(x=>x.name===name),x=>x.minutes);
+        return [name,num(used/60,2),num(t/60,2),pct(t?used/t:null)];
+      }))}
+      <h3>${L('Sequenza per linea','Line sequence')}</h3>
+      ${active.length?table(['Macchina','Articolo',L('Unità','Units'),...(lotMode?L(['Lotti','Setup min','Inizio min','Fine min'],['Lots','Setup min','Start min','End min']):[]),'Minuti','GP €'],
+        active.map(x=>[x.name,x.id,num(x.qty,3),...(lotMode?[x.lots,num(x.setup,2),num(x.start,2),num(x.end,2)]:[]),num(x.minutes,2),num(x.margin,2)])):
+        `<p>${L('Nessuna quantità assegnata. Verifica capacità, lotti e materiale.','Nothing assigned. Check capacity, lots and material.')}</p>`}
+      <small>${lotMode?L('Minuti dal primo minuto disponibile su ogni macchina, setup incluso. La sequenza presuppone che le linee possano lavorare in parallelo.','Minutes from each machine’s first available minute, including setup. Lines can operate concurrently.'):L('Quantità frazionabili senza setup o lotti.','Fractional quantities without setups or lots.')}</small>
+      <details ${r.missing>1e-6?'open':''}><summary>${L('Copertura per articolo','Coverage by item')}</summary>
+      ${table(['Articolo','Minimo',L('Limite','Limit'),L('Prodotto','Output'),'Deficit'],r.jobs.map(x=>[x.id,num(x.floor,2),num(x.cap,2),num(x.qty,2),num(Math.max(0,x.floor-x.qty),2)]))}</details>
+      <details><summary>${L('Ipotesi di calcolo','Assumptions')}</summary>
+      <p>${L('Prima si riducono le unità mancanti sui minimi, poi si massimizza il GP. Il materiale è condiviso tra le due linee dello stesso articolo. Il filtro macchina seleziona la linea primaria.','Minimize unmet units first, then maximize GP. Material is shared across both routes for each item. Machine filters use the primary line.')}</p>
+      <p>${L('In modalità lotti il multiplo predefinito è 1. Ogni articolo paga un setup su ogni linea usata. Sui casi più grandi si confrontano sette piani senza garanzia di ottimalità. Sono esclusi turni, calendari e cambi dipendenti dalla sequenza.','Default lot size is 1. Each item incurs one setup on each line used. Larger instances compare seven candidates without guaranteeing optimality. Shifts, calendars and sequence-dependent changeovers are excluded.')}</p></details></section>`;
+  }catch(e){mixResult=null;return prefix+'<p class="note">'+esc(e.message)+'</p></section>'}
+}
+function mixExport(){
+  const columns=['mese','metodo','articolo','macchina','qta','minuti','gp','lotto','n_lotti','setup_min','inizio_min','fine_min','minimo_articolo','deficit_articolo'];
+  const jobs=new Map(mixResult.jobs.map(j=>[j.id,j])),seen=new Set();
+  return [columns,...mixResult.allocations.map(x=>{
+    const j=jobs.get(x.id),first=!seen.has(x.id);
+    seen.add(x.id);
+    return [mixMonth,lotMode?(mixResult.optimal?'esaustivo':'euristico'):'continuo',x.id,x.name,x.qty,x.minutes,x.margin,
+      x.lot,x.lots,x.setup,x.qty?x.start:null,x.qty?x.end:null,first?j.floor:null,first?Math.max(0,j.floor-j.qty):null];
+  })];
 }
 function snapshot(){
-  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters};
+  return {format:'MasterDemand/session-1',data,source,cfg:config(),scenarios,thresholds,horizon,filters,lotMode,mixMonth};
 }
 function restoreState(state){
   if(state?.format!=='MasterDemand/session-1')throw Error('Formato non valido');
@@ -55,7 +84,7 @@ function restoreState(state){
   ({plan,reference,factor,hours,overrides}=cfg);service=Math.round(cfg.service*100);efficiency=Math.round(cfg.efficiency*100);
   horizon=[1,3,6,12].includes(state.horizon)?state.horizon:3;
   for(const k of Object.keys(thresholds))thresholds[k]=state.thresholds[k];
-  Object.assign(filters,currentFilters);page=0;mixMonth='';
+  Object.assign(filters,currentFilters);page=0;lotMode=state.lotMode!==false;mixMonth=String(state.mixMonth||'');
   return true;
 }
 async function archive(){

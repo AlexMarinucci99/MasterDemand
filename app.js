@@ -53,7 +53,7 @@ function industrialDemo(){
   return demo().map((r,i)=>({...r,storico_1:Math.round((r.finale*2+r.storico)/3),
     storico_2:Math.round((r.finale+r.storico*2)/3),lead_time:1+i%3,lotto:i%2?25:10,setup:15+i%3*5,
     scorta:i<12?850:'',arrivi:Math.round(r.finale*.96),scorta_min:500,
-    costo_reale:Math.round(metrics([r]).cost*.94),alt_macchina:i%2?'Linea 1':'Linea 2',alt_velocita:17+i%8,alt_oee:.8,
+    costo_reale:Math.round(metrics([r]).cost*.94),alt_setup:20+i%3*5,alt_macchina:i%2?'Linea 1':'Linea 2',alt_velocita:17+i%8,alt_oee:.8,
     materiale:Math.round(r.finale*(i%4?1.2:.88))}));
 }
 function capacity(rows){
@@ -127,6 +127,7 @@ function wire(rows){
     return true;
   }
   if(page===7){
+    $('mixMode').onchange=e=>{lotMode=e.target.value==='lots';render()};
     $('period').onchange=e=>{mixMonth=e.target.value;render()};
     $('limits').onclick=()=>{page=2;render()};
     $('export').disabled=!mixResult;
@@ -142,7 +143,8 @@ function wire(rows){
       hours=+$('hours').value;service=+$('service').value;efficiency=+$('efficiency').value;render();
     };
     $('custom').onclick=()=>{
-      const mix=Planning.schedule(rows,config());
+      const names=new Set(rows.flatMap(r=>[r.macchina,r.alt_macchina].filter(Boolean).map(n=>r.mese+' · '+n)));
+      const mix=[...names].sort().map(name=>({name,capacity:overrides[name]??hours}));
       modal('Disponibilità per macchina',`<p>Ogni valore modificato sostituisce le ore standard per quella linea e quel mese.</p>
         <div class="grid half">${mix.map((m,i)=>numeric('slot'+i,esc(m.name),m.capacity,0,744,.25)).join('')}</div>
         <div class="actions"><button class="primary" id="setSlots">Applica</button><button id="resetSlots">Rimuovi tutte le eccezioni</button></div>`);
@@ -180,7 +182,7 @@ function wire(rows){
 
 function report(rows){
   const result=page===6?[stockColumns(),...Operations.stock(rows,config()).map(stockRow)]:
-    page===7?[['mese','articolo','macchina','qta','minuti','gp'],...mixResult.allocations.map(x=>[mixMonth,x.id,x.name,x.qty,x.minutes,x.margin])]:
+    page===7?mixExport():
     page===5?[['articolo','segnali','wape','bias','oee','costo','responsabile','azione'],...Planning.warnings(rows,plan,reference,factor,thresholds).map(x=>[x.id,x.flags.join(' / '),x.a.wape,x.a.bias,x.oee,x.a.cost,x.owner,x.action])]:
     page===4?[auditColumns,...Planning.exposure(rows,reference).map(d=>[d.id,d.target,d.decision,d.lead,d.early,d.final,d.actual,d.impact])]:
     page===3?[['articolo','mese','metodo','previsione','basso','alto','confronti','wape'],...Planning.project(rows,horizon).flatMap(r=>r.future.map(f=>[r.id,f.when,r.model,f.q,f.low,f.high,r.count,r.wape]))]:
@@ -220,7 +222,7 @@ function draw(){
   $('template').onclick=()=>save('modello.csv',[Object.keys(industrialDemo()[0]),...industrialDemo().slice(0,2).map(r=>Object.values(r))].map(x=>x.join(';')).join('\n'),'text/csv');
   $('print').onclick=()=>print();
 }
-function reset(){for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
+function reset(){mixMonth="";lotMode=true;for(const k in filters)filters[k]='';factor=1;hours=40;service=80;efficiency=100;overrides={};horizon=3;Object.assign(thresholds,{wape:.2,bias:.1,oee:.75});reference='consumi';plan='finale';render()}
 async function excel(file){
   const z=await unzip(await file.arrayBuffer(),n=>/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/.test(n));
   function xml(key){
@@ -251,7 +253,7 @@ $('files').onchange=async e=>{
   }catch(err){modal('Importazione non riuscita','<p>'+esc(err.message)+'</p><p>I dati precedenti sono rimasti intatti. Controlla la guida e il modello CSV.</p>')}
 };
 $('guide').onclick=()=>{
-  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
+  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Puoi specificare i minuti di attrezzaggio alternativi con alt_setup. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
   <h3>Piani completi</h3><p>Baseline, finale e storico sono versioni alternative della domanda complessiva. Definisci a monte come integrare ordini e forecast residuo. Non sommare versioni. Il lag indica l’anticipo dello storico in mesi.</p>
   <h3>Prestazioni e costi</h3><p>Velocità in unità/minuto, OEE in decimali, GP e costi in €/unità. Ore = volume / (velocità × OEE × 60). Il costo stima eccesso × costo_eccesso più carenza × costo_urgenza per riga.</p>
   <p>WAPE = somma degli errori assoluti / totale di riferimento. Bias = scarto netto / totale di riferimento. Un trattino indica un denominatore nullo. Per esportare in PDF usa Stampa.</p>

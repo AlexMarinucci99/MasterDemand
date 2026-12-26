@@ -1,4 +1,4 @@
-# MasterDemand · 0.3.1 · Passaggio tecnico
+# MasterDemand · 0.4.0 · Passaggio tecnico
 
 Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. Sorgenti e soli esempi sintetici. Il README descrive installazione, formato e limiti.
 
@@ -8,7 +8,11 @@ Applicazione statica senza build, pubblicata dalla radice di main. Licenza MIT. 
 
 `operations.js` calcola le scorte, accetta OData e alloca il mix continuo. `workspace.js` gestisce le nuove viste, la diagnostica e il ripristino con rivalidazione. `planning.js` mantiene la simulazione discreta separata e verifica l’ultimo mese su dati esclusi dalla scelta. `erp.py` offre una sola lettura facoltativa.
 
-La demo di 12 articoli su dicembre 2026 produce WAPE circa 16,00% con selezione automatica e 12,41% con valore precedente. Non ottimizzare sulla demo. Per validare usa periodi futuri segregati e dati autorizzati. Per una schedulazione esecutiva servono ancora sequenze, vincoli discreti simultanei su più macchine e approvazione dei parametri reali.
+La demo di 12 articoli su dicembre 2026 produce WAPE circa 16,00% con selezione automatica e 12,41% con valore precedente. Non ottimizzare sulla demo. Per validare usa periodi futuri segregati e dati autorizzati. Per una schedulazione esecutiva servono ancora calendari, vincoli su operatori e risorse condivise, cambi sequenziali e approvazione dei parametri reali.
+
+`Operations.batches` confronta sette regole di assegnazione e completa la ricerca esaustiva nei casi piccoli. `mixExport` mantiene il deficit una sola volta per articolo. Le versioni precedenti del piano sono accettate senza `lotMode` o `mixMonth`. I test confrontano il risultato con un’enumerazione indipendente e verificano l’assenza di sovrapposizioni.
+
+Le due app condividono lo stesso codice base del servizio locale. Lo storico è disabilitato per ogni nuovo invio salvo scelta esplicita. Il servizio aggiunge la tabella `archive` alla prima richiesta. Le copie precedenti restano leggibili fino alla rotazione. Testare un database della versione 0.3.1 prima di cambiare schema.
 
 ## Controlli di rilascio
 

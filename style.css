@@ -185,3 +185,5 @@ button svg{vertical-align:middle}
   nav,.projects{scrollbar-width:none}
   nav::-webkit-scrollbar,.projects::-webkit-scrollbar{display:none}
 }
+
+dialog details{margin-top:16px}dialog details p{margin-bottom:12px}dialog label.actions input[type=checkbox]{width:auto}

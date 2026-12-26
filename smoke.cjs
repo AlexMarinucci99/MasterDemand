@@ -91,3 +91,10 @@ test('offline cache serves versioned assets and avoids user data, API and neighb
   assert.equal(await check(scope+'notes.json','cors'),undefined);
   assert.equal(await check('https://example.org/other/','navigate'),undefined);
 });
+test('lot and LP mode switching changes export without double-counting deficits',()=>{
+  const run=setup();
+  const csv=run('page=7;render();mixExport()');
+  assert.equal(csv[1][1],'euristico');assert.equal(csv.slice(1).filter(row=>row[13]!=null).length,12);
+  assert.equal(run('document.getElementById("mixMode").onchange({target:{value:"lp"}});mixExport()[1][1]'),'continuo');
+  assert.equal(run('restoreState(snapshot());lotMode'),false);
+});
