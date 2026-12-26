@@ -172,3 +172,11 @@ test('holdout comparison fits on previous months and excludes gaps',()=>{
   assert.equal(h.count,1);assert.equal(h.naive,.5);assert.equal(h.selected,.5);
   assert.equal(proj.holdout(valid.filter(x=>x.mese!=='2026-11')).count,0);
 });
+test('portable encrypted plan roundtrip and invalid passphrase',async()=>{
+  const vault=require('./vault');
+  const example={data:[base]},pass='Synthetic test only';
+  const packet=await vault.seal(example,pass);
+  assert.equal(packet.format,'MasterDemand/secure-v1');
+  assert.deepEqual(await vault.unseal(packet,pass),example);
+  await assert.rejects(vault.unseal(packet,'invalid test only'));
+});

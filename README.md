@@ -1,13 +1,13 @@
 # MasterDemand
 
-**Local-first manufacturing planning · IT/EN controls · MIT · v0.3.0**
+**Local-first manufacturing planning · IT/EN controls · MIT · v0.3.1**
 
 [Apri MasterDemand](https://alexmarinucci99.github.io/MasterDemand/) · [Scarica i sorgenti](https://github.com/AlexMarinucci99/MasterDemand/archive/refs/heads/main.zip)
 
 Open `index.html` in a modern browser. No installation, account, API key, server or build step. Explore synthetic data, compare forecast snapshots, estimate deviations and simulate a simple capacity-constrained production mix. This is a decision-support prototype. Validate inputs and assumptions before using results.
 
 
-## Versione 0.3.0
+## Versione 0.3.1
 
 Su GitHub Pages apri il sito online e attendi il primo caricamento completo. Dal menu del browser puoi installarlo se supportato. Chiudi le vecchie schede per attivare gli aggiornamenti. La cache include solo i file statici dell'app. L'uso offline dipende dalla disponibilità della cache e dal browser. Dal menu **•••** puoi cambiare tema e lingua. Navigazione e comandi principali sono disponibili in italiano e inglese. Alcuni testi tecnici, esportazioni, guide e avvisi rimangono in italiano.
 
@@ -58,7 +58,7 @@ Per due dispositivi, se hai già accesso SSH al computer che esegue il servizio,
 
 ## Importazione
 
-Usa [esempio.csv](esempio.csv) o scarica il modello nell’app. CSV UTF-8 con separatore punto e virgola, tabulazione o virgola. Decimali con punto o virgola, senza separatori delle migliaia. Il lettore XLSX accetta il foglio standard `xl/worksheets/sheet1.xml` con soli valori. Incolla come valori e conserva i mesi come testo. Non sono supportati date Excel numeriche, celle con formule, fogli protetti da password o archivi ZIP64. Evita celle unite e colonne accessorie. Usa CSV in caso di incompatibilità.
+Su smartphone apri **Filtri e piano** per cambiare i parametri. Trovi il modello e la stampa in **••• → Guida**. Usa [esempio.csv](esempio.csv) o scarica il modello nell’app. CSV UTF-8 con separatore punto e virgola, tabulazione o virgola. Decimali con punto o virgola, senza separatori delle migliaia. Il lettore XLSX accetta il foglio standard `xl/worksheets/sheet1.xml` con soli valori. Incolla come valori e conserva i mesi come testo. Non sono supportati date Excel numeriche, celle con formule, fogli protetti da password o archivi ZIP64. Evita celle unite e colonne accessorie. Usa CSV in caso di incompatibilità.
 
 Una riga per articolo e mese, prime 15 colonne obbligatorie. Per due linee usa le colonne alternative sulla stessa riga. Una sola unità omogenea per file, ad esempio m². Limiti di 50.000 righe, 25 MB di file e 32 MB di contenuti ZIP selezionati. In caso di errore resta la sessione precedente.
 

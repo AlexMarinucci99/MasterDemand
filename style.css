@@ -166,3 +166,22 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{width:100%}
 dialog pre:empty{display:none}
 button svg{vertical-align:middle}
 @media(max-width:390px){.brand{font-size:15px}.logo{width:24px;height:24px}.bar{padding-inline:10px}}
+
+.filtersToggle{display:none}
+#versions{margin-top:16px}
+@media screen and (max-width:700px){
+  .filtersToggle{display:flex;align-items:center;justify-content:space-between;width:100%;font-weight:600;color:var(--accent)}
+  .filtersToggle[aria-expanded=false]+.controls{display:none}
+  .controls{padding:14px 0 0}
+  .four{margin-top:0;border-top:none}
+  .four>.panel:nth-child(even){padding-right:0}
+  .head .actions #print{display:none}
+  .head .actions #template{display:none}
+  .guideMobile{display:inline-block}
+}
+@media(min-width:701px){.guideMobile{display:none}}
+
+@media screen and (max-width:940px){
+  nav,.projects{scrollbar-width:none}
+  nav::-webkit-scrollbar,.projects::-webkit-scrollbar{display:none}
+}

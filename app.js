@@ -1,5 +1,6 @@
 'use strict';
 let data=industrialDemo(),source='Demo sintetica',page=0,plan='finale',reference='consumi',factor=1,hours=40;
+let filtersExpanded=false;
 const filters={famiglia:'',macchina:'',mese:'',lag:''};
 const labels=['Panoramica','Articoli','Capacità','Previsioni','Storico','S&OP','Magazzino','Mix linee'];
 const num=(n,d=0)=>n==null?'—':n.toLocaleString(en?'en-GB':'it-IT',{maximumFractionDigits:d});
@@ -16,7 +17,7 @@ function chart(rows){
   const x=i=>65+(w-90)*(i+.5)/series.length,y=v=>225-196*v/max;
   const grid=[0,1,2,3,4].map(i=>`<path stroke="var(--line)" d="M58 ${y(i*max/4)}H${w-10}"/><text x="52" y="${y(i*max/4)+4}" text-anchor="end">${Intl.NumberFormat('it',{notation:'compact'}).format(i*max/4)}</text>`).join('');
   const plots=['volume','ref'].map((k,j)=>{
-    const color=j?'var(--accent)':'var(--ink)',points=series.map(([,a],i)=>x(i)+','+y(a[k])).join(' ');
+    const color=j?'var(--ink)':'var(--accent)',points=series.map(([,a],i)=>x(i)+','+y(a[k])).join(' ');
     return `<polyline points="${points}" stroke="${color}" fill="none" stroke-width="3" stroke-linejoin="round" ${j?'':'stroke-dasharray="7 4"'}/>`+series.map(([m,a],i)=>`<circle cx="${x(i)}" cy="${y(a[k])}" r="4.6" stroke="var(--paper)" stroke-width="2" fill="${color}"><title>${m} · ${j?reference:plan} · ${num(a[k],2)}</title></circle>`).join('');
   }).join('');
   return `${all.length>60?"<small>Grafico limitato agli ultimi 60 mesi</small>":""}<div class="table"><svg viewBox="0 0 ${w} 264" width="100%" style="min-width:${w}px;display:block" role="img" aria-label="Volumi mensili, dati disponibili nella tabella sottostante" font-size="12" fill="var(--ink)">${grid}${plots}${series.map(([m],i)=>`<text x="${x(i)}" y="250" text-anchor="middle">${m.slice(5)}/${m.slice(2,4)}</text>`).join('')}</svg></div>
@@ -30,7 +31,7 @@ function summary(rows,a){
     ${card('WAPE',pct(a.wape),'Errore per articolo e mese')}
     ${card('Bias',pct(a.bias),a.bias==null?'Riferimento nullo':a.bias<0?'Sottostima complessiva':a.bias>0?'Sovrastima complessiva':'In equilibrio')}
     ${card('Costo ipotetico',eur(a.cost),'Eccessi e urgenze')}</div>
-    <div class="grid two"><section class="panel"><div class="row"><h2>Volumi mensili</h2><div class="actions"><span class="chip">┄ ${L('Piano','Plan')} ${plan}</span><span class="tag">● ${reference}</span></div></div>${chart(rows)}</section>
+    <div class="grid two"><section class="panel"><div class="row"><h2>Volumi mensili</h2><div class="actions"><span class="chip">┄ ${L('Piano','Plan')} ${en?({finale:'final',storico:'historical',baseline:'baseline'})[plan]:plan}</span><span class="tag">● ${en?(reference==='ordini'?'orders':'consumption'):reference}</span></div></div>${chart(rows)}</section>
     <section class="panel stack"><h2>Costo per versione</h2><small>Prima della variazione simulata</small>
     ${versions.map(([k,b])=>`<div><div class="row"><b style="text-transform:capitalize">${k}</b><strong>${eur(b.cost)}</strong></div><div class="track"><div style="width:${100*b.cost/scale}%;background:${plan===k?'var(--accent)':'var(--ink)'}"></div></div><small>WAPE ${pct(b.wape)}</small></div>`).join('')}
     <div class="note">${new Set(rows.map(r=>r.lag)).size>1?'Lo storico include lag diversi. Filtra un singolo lag per confronti omogenei.':L('Piano storico rilevato '+rows[0].lag+' mesi prima del mese di riferimento.','Historical plan captured '+rows[0].lag+' months before the target month.')}</div></section></div>
@@ -193,11 +194,19 @@ function draw(){
   const rows=data.filter(r=>Object.entries(filters).every(([k,v])=>(page===4&&k==='lag')||!v||String(r[k])===v));
   $('root').innerHTML=`<div class="head"><div><h1>${['Analisi della domanda','Dettaglio articoli','Capacità produttiva','Previsioni di consumo','Piano al lead time','Riunione S&OP','Scorte e costi','Ottimizzazione del mix'][page]}</h1><p>${esc(en&&source==='Demo sintetica'?'Sample data':source)} &nbsp; · &nbsp; ${rows.length} ${L('osservazioni','rows')} &nbsp; · &nbsp; ${new Set(rows.map(r=>r.articolo)).size} ${L('articoli','items')}</p></div>
     <div class="actions">${page===0?`<button id="diagnose" ${rows.length?'':'disabled'}>${L('Diagnosi','Diagnostics')}</button>`:''}<button id="archive">${L("Piani","Plans")}</button><button id="template">Modello CSV</button><button id="export" ${rows.length?'':'disabled'}>↓ Esporta CSV</button><button id="print">Stampa</button></div></div>
-    <section class="panel controls">
+    <button class="filtersToggle" id="toggleFilters" aria-controls="filterBar" aria-expanded="${filtersExpanded}">
+      <span>${L('Filtri e piano','Filters and plan')} (${Object.entries(filters).filter(([k,v])=>v&&!(page===4&&k==='lag')).length})</span>
+      <span aria-hidden="true">${filtersExpanded?'−':'+'}</span></button>
+    <section class="panel controls" id="filterBar">
     ${Object.keys(filters).filter(k=>!(page===4&&k==='lag')).map((k,i)=>select(k,['Famiglia','Macchina','Mese','Lag (mesi)'][i],['Tutti',...new Set(data.map(r=>String(r[k])).sort(k==='lag'?(a,b)=>a-b:undefined))],filters[k]||'Tutti')).join('')}
     ${page!==3&&page!==4?select('plan','Piano',['finale','baseline','storico'],plan):''}${page<2||(page>=4&&page<7)?select('ref','Riferimento',['consumi','ordini'],reference):''}
     ${page!==3&&page!==4?`<label>${L('Variazione','Change')} ${num((factor-1)*100)}%<input id="factor" type="range" min="-40" max="40" value="${Math.round((factor-1)*100)}"></label>`:''}<button id="reset" class="link">Azzera</button></section>
     <div style="margin-top:17px">${rows.length?[summary,items,capacity,forecasts,audit,steering,inventory,optimizePane][page](rows,metrics(rows,plan,reference,factor)):'<div class="note">Nessun dato con questi filtri. Usa Azzera per ripartire.</div>'}</div>`;
+  $('toggleFilters').onclick=()=>{
+    filtersExpanded=!filtersExpanded;
+    $('toggleFilters').setAttribute('aria-expanded',String(filtersExpanded));
+    $('toggleFilters').lastElementChild.textContent=filtersExpanded?'−':'+';
+  };
   for(const k in filters)if($(k))$(k).onchange=e=>{filters[k]=e.target.selectedIndex?e.target.value:'';render()};
   if($('plan'))$('plan').onchange=e=>{plan=e.target.value;render()};
   if($('ref'))$('ref').onchange=e=>{reference=e.target.value;render()};
@@ -242,11 +251,13 @@ $('files').onchange=async e=>{
   }catch(err){modal('Importazione non riuscita','<p>'+esc(err.message)+'</p><p>I dati precedenti sono rimasti intatti. Controlla la guida e il modello CSV.</p>')}
 };
 $('guide').onclick=()=>{
-  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
+  modal('Usare MasterDemand',`<p>Scarica il modello CSV. Su schermi piccoli trovi il modello e la stampa in fondo a questa guida. Accetta anche JSON OData con le stesse colonne. Per il magazzino usa scorta (iniziale), arrivi, scorta_min e costo_reale in euro. Per una linea alternativa compila alt_macchina, alt_velocita e alt_oee. Usa Piani per salvare o ripristinare copie cifrate. Le colonne opzionali storico_N indicano un piano registrato N mesi prima. lead_time, lotto, setup e materiale indicano mesi di anticipo, multiplo produttivo, minuti di attrezzaggio e massimo producibile. Usa una sola unità di misura e una riga per articolo e mese. Per Excel usa il primo foglio standard (sheet1), con valori e mesi testuali AAAA-MM. Le importazioni sostituiscono la sessione, senza salvataggio automatico.</p>
   <h3>Piani completi</h3><p>Baseline, finale e storico sono versioni alternative della domanda complessiva. Definisci a monte come integrare ordini e forecast residuo. Non sommare versioni. Il lag indica l’anticipo dello storico in mesi.</p>
   <h3>Prestazioni e costi</h3><p>Velocità in unità/minuto, OEE in decimali, GP e costi in €/unità. Ore = volume / (velocità × OEE × 60). Il costo stima eccesso × costo_eccesso più carenza × costo_urgenza per riga.</p>
   <p>WAPE = somma degli errori assoluti / totale di riferimento. Bias = scarto netto / totale di riferimento. Un trattino indica un denominatore nullo. Per esportare in PDF usa Stampa.</p>
-  <div class="actions"><button id="demo">Riapri demo sintetica</button></div>`);
+  <div class="actions"><button id="demo">Riapri demo sintetica</button><button class="guideMobile" id="getTemplate">Modello CSV</button><button class="guideMobile" id="printMobile">Stampa</button></div>`);
+  $('getTemplate').onclick=()=>$('template').click();
+  $('printMobile').onclick=()=>{$('box').close();print()};
   $('demo').onclick=()=>{scenarios=[];data=industrialDemo();source='Demo sintetica';page=0;$('box').close();reset()};
 };
 boot();render();
